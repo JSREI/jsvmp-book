@@ -1,0 +1,36 @@
+# 测试比较运算
+LOAD_CONST r0, 10    # 加载常量10到r0
+LOAD_CONST r1, 20    # 加载常量20到r1
+
+# 测试相等比较
+EQ r2, r0, r1       # r2 = (r0 == r1)
+LOAD_CONST r3, "10 == 20: "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+# 测试严格相等
+LOAD_CONST r6, "10"  # 字符串"10"
+STRICT_EQ r2, r0, r6 # r2 = (r0 === "10")
+LOAD_CONST r3, '10 === "10": '
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+# 测试小于
+LT r2, r0, r1       # r2 = (r0 < r1)
+LOAD_CONST r3, "10 < 20: "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+# 测试大于
+GT r2, r1, r0       # r2 = (r1 > r0)
+LOAD_CONST r3, "20 > 10: "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+# 测试小于等于
+LE r2, r0, r1       # r2 = (r0 <= r1)
+LOAD_CONST r3, "10 <= 20: "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+END 

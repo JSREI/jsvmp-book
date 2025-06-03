@@ -1,0 +1,4 @@
+# Hello World程序
+LOAD_CONST r0, "Hello, JSVMP!"
+CALL r1, console.log, 1, r0
+END 

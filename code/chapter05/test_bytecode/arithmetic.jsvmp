@@ -1,0 +1,33 @@
+# 测试基本算术运算
+LOAD_CONST r0, 10    # 加载常量10到r0
+LOAD_CONST r1, 20    # 加载常量20到r1
+ADD r2, r0, r1      # r2 = r0 + r1
+LOAD_CONST r3, "10 + 20 = "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4  # 打印结果
+
+# 测试减法
+SUB r2, r1, r0      # r2 = r1 - r0
+LOAD_CONST r3, "20 - 10 = "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+# 测试乘法
+MUL r2, r0, r1      # r2 = r0 * r1
+LOAD_CONST r3, "10 * 20 = "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+# 测试除法
+DIV r2, r1, r0      # r2 = r1 / r0
+LOAD_CONST r3, "20 / 10 = "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+# 测试取模
+MOD r2, r1, r0      # r2 = r1 % r0
+LOAD_CONST r3, "20 % 10 = "
+MOVE r4, r2
+CALL r5, console.log, 2, r3, r4
+
+END 

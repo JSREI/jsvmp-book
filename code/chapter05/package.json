@@ -1,0 +1,29 @@
+{
+  "name": "jsvmp-vm",
+  "version": "0.1.0",
+  "description": "JavaScript Virtual Machine Interpreter for JSVMP",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node src/test.js",
+    "setup": "node setup.js",
+    "compile": "node examples/compile-and-run.js",
+    "run:hello": "node src/index.js run test_bytecode/hello.jsvmp",
+    "run:factorial": "node src/index.js run test_bytecode/factorial.jsvmp",
+    "interpret:simple": "node src/index.js interpret examples/simple.js",
+    "interpret:factorial": "node src/index.js interpret examples/factorial.js",
+    "interpret:objects": "node src/index.js interpret examples/objects.js"
+  },
+  "dependencies": {
+    "fs-extra": "^10.0.0"
+  },
+  "keywords": [
+    "javascript",
+    "vm",
+    "interpreter",
+    "bytecode",
+    "jsvmp"
+  ],
+  "author": "",
+  "license": "MIT"
+} 

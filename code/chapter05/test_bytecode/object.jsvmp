@@ -1,0 +1,70 @@
+# 测试对象操作
+
+# 创建一个新对象
+NEW_OBJECT r0
+STORE_VAR "person", r0
+
+# 设置对象属性
+LOAD_CONST r1, "name"
+LOAD_CONST r2, "张三"
+LOAD_VAR r3, "person"
+SET_PROP r3, r1, r2
+
+LOAD_CONST r1, "age"
+LOAD_CONST r2, 25
+LOAD_VAR r3, "person"
+SET_PROP r3, r1, r2
+
+# 读取并打印对象属性
+LOAD_CONST r1, "person.name = "
+LOAD_VAR r2, "person"
+LOAD_CONST r3, "name"
+GET_PROP r4, r2, r3
+CALL r5, console.log, 2, r1, r4
+
+LOAD_CONST r1, "person.age = "
+LOAD_VAR r2, "person"
+LOAD_CONST r3, "age"
+GET_PROP r4, r2, r3
+CALL r5, console.log, 2, r1, r4
+
+# 创建一个数组
+NEW_ARRAY r0, 3
+STORE_VAR "numbers", r0
+
+# 设置数组元素
+LOAD_VAR r1, "numbers"
+LOAD_CONST r2, 0
+LOAD_CONST r3, 10
+SET_PROP r1, r2, r3
+
+LOAD_VAR r1, "numbers"
+LOAD_CONST r2, 1
+LOAD_CONST r3, 20
+SET_PROP r1, r2, r3
+
+LOAD_VAR r1, "numbers"
+LOAD_CONST r2, 2
+LOAD_CONST r3, 30
+SET_PROP r1, r2, r3
+
+# 读取并打印数组元素
+LOAD_CONST r1, "numbers[0] = "
+LOAD_VAR r2, "numbers"
+LOAD_CONST r3, 0
+GET_PROP r4, r2, r3
+CALL r5, console.log, 2, r1, r4
+
+LOAD_CONST r1, "numbers[1] = "
+LOAD_VAR r2, "numbers"
+LOAD_CONST r3, 1
+GET_PROP r4, r2, r3
+CALL r5, console.log, 2, r1, r4
+
+LOAD_CONST r1, "numbers[2] = "
+LOAD_VAR r2, "numbers"
+LOAD_CONST r3, 2
+GET_PROP r4, r2, r3
+CALL r5, console.log, 2, r1, r4
+
+END 

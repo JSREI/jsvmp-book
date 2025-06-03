@@ -1,0 +1,24 @@
+{
+  "name": "jsvmp-compiler",
+  "version": "0.1.0",
+  "description": "JavaScript to VM bytecode compiler for JSVMP",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node src/test.js"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.22.5",
+    "@babel/traverse": "^7.22.5",
+    "@babel/types": "^7.22.5"
+  },
+  "keywords": [
+    "javascript",
+    "vm",
+    "compiler",
+    "obfuscation",
+    "protection"
+  ],
+  "author": "",
+  "license": "MIT"
+} 
