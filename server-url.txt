@@ -1,0 +1,2 @@
+# Claude Code 状态栏读取本文件：每行一个入口，可用 "名称|URL" 给链接加标签
+在线书籍|https://jsrei.github.io/jsvmp-book/
