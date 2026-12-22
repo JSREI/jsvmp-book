@@ -42,9 +42,9 @@ jobs:
         working-directory: site
         run: npm run build
 
-      - name: Add 404 fallback for deep links
+      - name: Verify 404 fallback exists
         working-directory: site
-        run: cp dist/index.html dist/404.html
+        run: test -f dist/404.html && echo "404.html present"
 
       - uses: actions/configure-pages@v5
 

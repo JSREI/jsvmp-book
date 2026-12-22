@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JSVMP-Book · JavaScript 虚拟机保护技术详解</title>
+    <script>
+      // GitHub Pages 对未知路径返回本页（404.html）。
+      // 把原始路径压进查询参数，再跳回入口，由前端路由按真实路径渲染。
+      (function () {
+        var base = '/jsvmp-book/';
+        var path = location.pathname.replace(base, '').replace(/^\//, '');
+        var search = location.search;
+        var target = base + '?p=' + encodeURIComponent(path) + (search ? '&' + search.slice(1) : '') + location.hash;
+        location.replace(target);
+      })();
+    </script>
+  </head>
+  <body style="background:#05080f;color:#8ea3bf;font-family:system-ui,sans-serif;padding:40px">
+    正在跳转到 <a href="/jsvmp-book/" style="color:#46e0d0">JSVMP-Book</a> …
+  </body>
+</html>

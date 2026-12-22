@@ -93,6 +93,18 @@ export function Markdown({ markdown, accent }: Props) {
               </a>
             );
           },
+          img({ src, alt }) {
+            // 书稿中的图片使用相对仓库根目录的路径（如 ../code/chapter05/docs/x.png），
+            // 构建时由 Vite 从仓库根目录取件，这里把路径改写成站点内的静态资源地址。
+            const raw = String(src ?? '');
+            const mapped = raw.startsWith('../code/') ? `${import.meta.env.BASE_URL}${raw.replace('../', '')}` : raw;
+            return (
+              <figure className="md-figure">
+                <img className="md-img" src={mapped} alt={alt ?? ''} loading="lazy" />
+                {alt && <figcaption className="md-figcaption">{alt}</figcaption>}
+              </figure>
+            );
+          },
           table({ children }) {
             return (
               <div className="md-table-wrap">

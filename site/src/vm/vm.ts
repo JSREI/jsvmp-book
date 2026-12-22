@@ -157,7 +157,7 @@ const BUILTIN_NAMES = ['console', 'Math', 'JSON', 'String', 'Number', 'parseInt'
 
 function makeGlobals(host: VMHost, builtins: Set<string>): Env {
   const g = new Env(null, 'global');
-  const log = (...args: unknown[]) => {
+  const log: (...args: unknown[]) => void = (...args: unknown[]) => {
     const line = args.map((a) => (typeof a === 'string' ? a : fmt(a))).join(' ');
     host.console?.log(line);
   };
@@ -209,7 +209,19 @@ export class VM {
   constructor(program: Program, host: VMHost = {}) {
     this.program = program;
     this.host = host;
-    this.globals = makeGlobals(host, this.builtins);
+    this.globals = makeGlobals(
+      {
+        ...host,
+        console: {
+          log: (...args: unknown[]) => {
+            const line = args.map((a) => String(a)).join(' ');
+            this.pushOutput(line);
+            host.console?.log?.(line);
+          },
+        },
+      },
+      this.builtins,
+    );
     this.funcs = ((program as any).funcs ?? []) as any[];
     this.frames = [this.makeFrame('<script>', program.entry, Math.max(program.registers, 8), this.globals, undefined, -1, -1)];
   }

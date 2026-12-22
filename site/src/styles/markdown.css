@@ -136,6 +136,29 @@
 
 .md-line-content { white-space: pre; padding-right: 18px; }
 
+/* 图片 */
+.md-figure {
+  margin: 1.4em 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.md-img {
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-code);
+  box-shadow: 0 20px 50px -40px #000;
+}
+
+.md-figcaption {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-family: var(--mono);
+}
+
 /* 表格 */
 .md-table-wrap {
   margin: 1.2em 0 1.5em;
