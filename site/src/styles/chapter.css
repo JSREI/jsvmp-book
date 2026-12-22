@@ -1,0 +1,153 @@
+/* ===================== 章节页 ===================== */
+.chapter-page {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.chapter-missing { padding: 80px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+
+.chapter-head {
+  position: relative;
+  padding: 26px 0 44px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.chapter-head-top { display: flex; align-items: center; gap: 14px; }
+
+.chapter-head-glyph {
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  color: var(--accent);
+}
+
+.chapter-head-en {
+  font-size: 10px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.chapter-head-title {
+  margin: 20px 0 0;
+  font-size: clamp(30px, 4.2vw, 46px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #f3f9ff;
+}
+
+.chapter-head-tagline {
+  margin: 16px 0 0;
+  max-width: 660px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--text-dim);
+}
+
+.chapter-head-meta { display: flex; gap: 9px; margin-top: 26px; flex-wrap: wrap; }
+
+.chapter-body { padding-top: 20px; }
+
+.chapter-section { margin: 0 0 8px; }
+
+.chapter-section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 46px 0 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 23px;
+  color: #eef6ff;
+}
+
+.chapter-section-num {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent);
+  letter-spacing: 0.06em;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  transform: translateY(-4px);
+}
+
+.chapter-lab-inline {
+  margin: 26px 0 10px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.chapter-lab-inline-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.chapter-lab-inline-title { font-size: 14px; color: var(--text); font-weight: 560; }
+.chapter-lab-inline-hint { font-size: 12px; color: var(--text-faint); }
+
+.chapter-embed { margin: 30px 0 40px; }
+
+.chapter-foot {
+  display: flex;
+  gap: 14px;
+  margin-top: 64px;
+  padding-top: 26px;
+  border-top: 1px solid var(--line);
+}
+
+.chapter-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.018);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+}
+
+.chapter-nav:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-2px); }
+.chapter-nav.is-next { text-align: right; align-items: flex-end; }
+.chapter-nav-dir { font-size: 10.5px; letter-spacing: 0.14em; color: var(--accent); }
+.chapter-nav-title { font-size: 14.5px; color: var(--text); }
+
+/* 嵌入的实验容器 */
+.embed-lab {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
+  background-color: rgba(10, 16, 28, 0.7);
+  box-shadow: 0 30px 80px -70px var(--accent);
+}
+
+.embed-lab-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.embed-lab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.embed-lab-title { font-size: 13.5px; font-weight: 580; color: var(--text); }
+.embed-lab-en { font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-faint); }
+.embed-lab-spacer { flex: 1; }
+.embed-lab-link { font-size: 11px; color: var(--accent); text-decoration: none; letter-spacing: 0.05em; }
+.embed-lab-link:hover { text-decoration: underline; }
+
+@media (max-width: 720px) {
+  .chapter-foot { flex-direction: column; }
+  .chapter-nav { width: 100%; }
+  .chapter-section-heading { font-size: 19.5px; }
+  .chapter-head-title { font-size: 29px; }
+}
