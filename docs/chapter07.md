@@ -143,26 +143,38 @@ class BasicBlock {
 }
 ```
 
-2. **指令流水线**
-```javascript
-class Pipeline {
-    constructor() {
-        this.stages = {
-            fetch: [],
-            decode: [],
-            execute: [],
-            writeback: []
-        };
-    }
+2. **指令流水线：为什么 JS 里的"流水线"必然打折**
 
-    advance() {
-        this.writeback();
-        this.execute();
-        this.decode();
-        this.fetch();
-    }
+CPU 的流水线靠"同时处理多条指令的不同阶段"来提速，但它有一个硬前提：**每条指令的阶段耗时相近**。
+JSVMP 的指令恰恰不满足这一点——`LOAD_CONST` 是几个字段的比较，`CALL` 可能要建立一整个栈帧、
+遍历闭包链、触发宿主函数。把两者塞进同一条流水线，只会让整条线等最慢的那一级。
+
+`site/src/vm/vm.ts` 没有真的写分阶段执行；它提供的单步接口
+让**你能自己量出每条指令的真实耗时**，这比凭空写一个 `fetch/decode/execute/writeback` 的空壳有用得多：
+
+```javascript
+// 量出每条指令的耗时，再决定要不要为它做流水线优化
+const program = compile(source);     // source：要分析的源码
+const costs = new Map();
+const vm = new VM(program);
+while (!vm.isHalted()) {
+  const pc = vm.snapshot().pc;
+  const t0 = performance.now();
+  vm.step();
+  const name = program.code[pc]?.name ?? 'END';
+  const prev = costs.get(name) ?? { total: 0, n: 0 };
+  costs.set(name, { total: prev.total + (performance.now() - t0), n: prev.n + 1 });
 }
+
+// 按总耗时排序，先看最贵的那几条
+const worst = [...costs.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 5);
+console.table(worst.map(([name, c]) => ({ name, 次数: c.n, 总耗时ms: c.total.toFixed(3) })));
 ```
+
+**真实的教训**：在 JavaScript 里做"多级流水"，收益常常被测量本身的开销吃掉——
+上面这段代码里的 `performance.now()` 就比大多数指令本身还贵，所以它适合**采样分析**，
+不适合当成运行时开销。真正有效的软件优化通常是**减少分派次数**（把热指令提前判断）、
+**减少对象分配**（复用栈帧与寄存器数组），而不是把执行器切成更多阶段。
 
 ## 7.3 运行时优化
 
@@ -304,41 +316,36 @@ class SharedStructure {
 
 ### 7.4.2 垃圾回收优化
 
-1. **分代回收**
-```javascript
-class GenerationalGC {
-    constructor() {
-        this.youngGen = new YoungGeneration();
-        this.oldGen = new OldGeneration();
-    }
+先说清楚一件事：**本节配套实现没有自己实现垃圾回收器**。`site/src/vm/` 里的虚拟机直接使用
+宿主的 JavaScript 值（对象、数组、字符串都是宿主对象），它们的分配与回收完全交给浏览器/Node 的 GC。
+这是教学版的取舍：自己维护堆只会把"指令执行"这件事搅浑。
 
-    minorCollection() {
-        this.youngGen.collect();
-        this.promoteObjects();
-    }
+但"把 GC 完全交给宿主"意味着三件事需要注意，它们比"手写一个分代回收器"更贴近真实的工程问题：
 
-    majorCollection() {
-        this.oldGen.collect();
-    }
-}
-```
+1. **句柄与堆对象的边界**
+   虚拟机寄存器里存的是宿主对象引用，所以 GC 看不见"哪些对象还被 VM 的寄存器引用着"是宿主的责任——
+   只要引用还在，宿主就不会回收。危险出现在**悬空的间接引用**：如果 VM 自己维护了一张
+   "对象 id → 对象"的映射表，而指令流被篡改后拿着一个无效 id 去查表，反射访问就会在垃圾回收
+   之后读到错位的对象。本书的完整性校验（第 6 章）先于执行，正是为了堵住这条路径。
 
-2. **增量回收**
-```javascript
-class IncrementalGC {
-    constructor() {
-        this.workQueue = [];
-        this.deadline = 0;
-    }
+2. **棱镜视角：为什么真实的 JSVMP 产品会自己管堆**
+   一旦产品需要跨执行域（iframe、Worker、不同 realm）传递对象，或者需要"按指令改写对象布局"，
+   宿主 JSON 化的边界就成了性能墙：对象在传递时必须序列化、反序列化，往返开销远大于指令本身。
+   到了这一步才值得自己维护一个对象表，代价是必须处理标记-清除、分代与写屏障。
 
-    scheduleWork(deadline) {
-        this.deadline = deadline;
-        while (this.workQueue.length && performance.now() < deadline) {
-            this.doWork();
-        }
-    }
-}
-```
+3. **一个可验证的观察**
+   本书的"性能实验室"（第 7 章嵌入）实测了同一段逻辑在原生与 VM 里的耗时：
+   VM 慢，原因之一是每条指令都要经过解码与分支，GC 并不是主因。
+   这才是优化时应该先量、再改的地方——**先找热点，再谈方案**。
+
+下面这张表只是"真实产品可能采用"的方案清单，本书没有实现，列出来便于建立概念对照：
+
+| 方案 | 解决的问题 | 代价 |
+| --- | --- | --- |
+| 分代回收（young / old） | 短命对象多、全量扫描贵 | 晋升策略、写屏障 |
+| 增量 / 分片回收 | 单次停顿过长 | 遍历状态要跨帧保存 |
+| 引用计数 + 环检测 | 停顿可预测 | 循环引用漏回收 |
+| 对象池 + 复用 | 高频分配 | 生命周期管理复杂 |
 
 ## 7.5 特殊场景优化
 

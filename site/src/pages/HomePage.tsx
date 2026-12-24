@@ -33,7 +33,7 @@ function Hero({ onStart, onLabs }: { onStart: () => void; onLabs: () => void }) 
         </h1>
         <p className="hero-sub">
           从抽象语法树到自定义指令集，从字节码编码到虚拟机解释执行，
-          再到混淆与反调试——一本书，也是九个可以在浏览器里真实操作的解释器实验。
+          再到混淆与反调试——一本书，也是一打可以在浏览器里真实操作的解释器实验。
         </p>
         <div className="hero-actions">
           <button className="btn btn-primary hero-btn" onClick={onStart}>
@@ -45,7 +45,7 @@ function Hero({ onStart, onLabs }: { onStart: () => void; onLabs: () => void }) 
         </div>
         <div className="hero-stats">
           <Stat value="9" label="章节" />
-          <Stat value="8" label="交互实验" />
+          <Stat value="12" label="交互实验" />
           <Stat value="1040" label="行解释器" />
           <Stat value="MIT" label="许可证" />
         </div>

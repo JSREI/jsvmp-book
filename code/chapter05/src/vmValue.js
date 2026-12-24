@@ -151,9 +151,10 @@ class VMValue {
       return VMValue.undefined();
     }
     
-    // 如果是函数，需要特殊处理
+    // 如果是函数，需要特殊处理：绑定所属对象作为 this，并明确标成 native-function，
+    // 否则 VM 会把它当成"VM 函数"去读 func.instructionPointer（那是一个普通 JS 函数，没有这个字段）。
     if (typeof value === 'function') {
-      return VMValue.fromNative(value.bind(this.value));
+      return new VMValue('native-function', value.bind(this.value));
     }
     
     return value instanceof VMValue ? value : VMValue.fromNative(value);
@@ -195,7 +196,8 @@ class VMValue {
       return new VMValue('boolean', nativeValue);
     }
     if (typeof nativeValue === 'function') {
-      return new VMValue('function', nativeValue);
+      // 来自宿主的函数一律是原生函数；VM 函数对象由 DEF_FUNC 直接构造，不走这条路径
+      return new VMValue('native-function', nativeValue);
     }
     if (typeof nativeValue === 'object') {
       return new VMValue('object', nativeValue);

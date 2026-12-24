@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 560" width="860" height="560" font-family="'JetBrains Mono','Noto Sans SC',sans-serif">
+  <rect width="860" height="560" fill="#05080f"/>
+  <defs>
+    <linearGradient id="g" x1="0" x2="1">
+      <stop offset="0%" stop-color="#46e0d0" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0.10"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#46e0d0"/>
+    </marker>
+  </defs>
+
+  <text x="430" y="34" text-anchor="middle" fill="#dbe7f7" font-size="18" font-weight="600">JSVMP 虚拟机架构</text>
+  <text x="430" y="54" text-anchor="middle" fill="#5d7391" font-size="11" letter-spacing="0.14em">BYTECODE → DECODER → VM CORE → HOST</text>
+
+  <!-- 字节码 -->
+  <g>
+    <rect x="70" y="82" width="230" height="62" rx="10" fill="#0b1526" stroke="#ff6fb5" stroke-opacity="0.6"/>
+    <text x="185" y="108" text-anchor="middle" fill="#ff6fb5" font-size="13" font-weight="600">字节码 bytecode</text>
+    <text x="185" y="126" text-anchor="middle" fill="#8ea3bf" font-size="10">0x01 0x05 0x6a … 一段只能被解码器读懂的数据</text>
+  </g>
+  <line x1="300" y1="113" x2="344" y2="113" stroke="#46e0d0" stroke-width="1.6" marker-end="url(#arrow)" opacity="0.8"/>
+
+  <!-- 解码器 -->
+  <g>
+    <rect x="346" y="82" width="230" height="62" rx="10" fill="#0b1526" stroke="#ffb86b" stroke-opacity="0.6"/>
+    <text x="461" y="108" text-anchor="middle" fill="#ffb86b" font-size="13" font-weight="600">解码器 decoder</text>
+    <text x="461" y="126" text-anchor="middle" fill="#8ea3bf" font-size="10">帧长 / 类型位串 / 操作数 → 指令 + 参数</text>
+  </g>
+  <line x1="461" y1="144" x2="461" y2="176" stroke="#46e0d0" stroke-width="1.6" marker-end="url(#arrow)" opacity="0.8"/>
+
+  <!-- VM 核心 -->
+  <rect x="62" y="180" width="740" height="268" rx="14" fill="url(#g)" stroke="#46e0d0" stroke-opacity="0.35"/>
+  <text x="82" y="206" fill="#46e0d0" font-size="11" letter-spacing="0.16em">VM CORE</text>
+
+  <g font-size="11">
+    <!-- 顶行 -->
+    <rect x="86" y="220" width="210" height="62" rx="8" fill="#081120" stroke="#60a5fa" stroke-opacity="0.5"/>
+    <text x="191" y="245" text-anchor="middle" fill="#60a5fa" font-size="12" font-weight="600">指令指针 IP</text>
+    <text x="191" y="264" text-anchor="middle" fill="#8ea3bf" font-size="9.5">取指 → 译码 → 执行 的当前位置</text>
+
+    <rect x="314" y="220" width="210" height="62" rx="8" fill="#081120" stroke="#a78bfa" stroke-opacity="0.5"/>
+    <text x="419" y="245" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="600">寄存器组 registers</text>
+    <text x="419" y="264" text-anchor="middle" fill="#8ea3bf" font-size="9.5">表达式求值与临时结果</text>
+
+    <rect x="542" y="220" width="210" height="62" rx="8" fill="#081120" stroke="#86efac" stroke-opacity="0.5"/>
+    <text x="647" y="245" text-anchor="middle" fill="#86efac" font-size="12" font-weight="600">堆内存 heap</text>
+    <text x="647" y="264" text-anchor="middle" fill="#8ea3bf" font-size="9.5">对象 / 数组 / 字符串</text>
+
+    <!-- 中行 -->
+    <rect x="86" y="294" width="210" height="62" rx="8" fill="#081120" stroke="#46e0d0" stroke-opacity="0.5"/>
+    <text x="191" y="319" text-anchor="middle" fill="#46e0d0" font-size="12" font-weight="600">调用栈 call stack</text>
+    <text x="191" y="338" text-anchor="middle" fill="#8ea3bf" font-size="9.5">栈帧：返回地址 / 目标寄存器 / this</text>
+
+    <rect x="314" y="294" width="210" height="62" rx="8" fill="#081120" stroke="#ffb86b" stroke-opacity="0.5"/>
+    <text x="419" y="319" text-anchor="middle" fill="#ffb86b" font-size="12" font-weight="600">环境记录 environment</text>
+    <text x="419" y="338" text-anchor="middle" fill="#8ea3bf" font-size="9.5">作用域链：变量名 → 值</text>
+
+    <rect x="542" y="294" width="210" height="62" rx="8" fill="#081120" stroke="#f472b6" stroke-opacity="0.5"/>
+    <text x="647" y="319" text-anchor="middle" fill="#f472b6" font-size="12" font-weight="600">异常处理器 try/catch</text>
+    <text x="647" y="338" text-anchor="middle" fill="#8ea3bf" font-size="9.5">TRY_START 压入的 catch 地址</text>
+
+    <!-- 底行 -->
+    <rect x="86" y="368" width="294" height="54" rx="8" fill="#081120" stroke="#8ea3bf" stroke-opacity="0.45"/>
+    <text x="233" y="390" text-anchor="middle" fill="#8ea3bf" font-size="12" font-weight="600">内置对象 built-ins</text>
+    <text x="233" y="408" text-anchor="middle" fill="#8ea3bf" font-size="9.5">console / Math / JSON …</text>
+
+    <rect x="396" y="368" width="356" height="54" rx="8" fill="#081120" stroke="#8ea3bf" stroke-opacity="0.45"/>
+    <text x="578" y="390" text-anchor="middle" fill="#8ea3bf" font-size="12" font-weight="600">原生函数桥接 native bridge</text>
+    <text x="578" y="408" text-anchor="middle" fill="#8ea3bf" font-size="9.5">VM 函数对象 ↔ 宿主 JavaScript 函数</text>
+  </g>
+
+  <!-- 到宿主 -->
+  <line x1="430" y1="448" x2="430" y2="486" stroke="#46e0d0" stroke-width="1.6" marker-end="url(#arrow)" opacity="0.8"/>
+  <rect x="270" y="490" width="320" height="48" rx="10" fill="#0b1526" stroke="#f472b6" stroke-opacity="0.5"/>
+  <text x="430" y="512" text-anchor="middle" fill="#f472b6" font-size="13" font-weight="600">宿主环境 host</text>
+  <text x="430" y="530" text-anchor="middle" fill="#8ea3bf" font-size="9.5">浏览器 / Node.js：提供 clock、随机源、I/O</text>
+</svg>

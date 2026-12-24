@@ -14,6 +14,10 @@ const modules = {
   obfuscator: () => import('../demos/ObfuscatorLab'),
   perf: () => import('../demos/PerfLab'),
   calculator: () => import('../demos/CalculatorLab'),
+  rewrite: () => import('../demos/RewriteLab'),
+  cfg: () => import('../demos/CfgLab'),
+  vm3d: () => import('../demos/Vm3DLab'),
+  integrity: () => import('../demos/IntegrityLab'),
 };
 
 const registry = {
@@ -25,6 +29,10 @@ const registry = {
   obfuscator: lazy(modules.obfuscator),
   perf: lazy(modules.perf),
   calculator: lazy(modules.calculator),
+  rewrite: lazy(modules.rewrite),
+  cfg: lazy(modules.cfg),
+  vm3d: lazy(modules.vm3d),
+  integrity: lazy(modules.integrity),
 };
 
 export function LabRunner({ labId, embedded = false }: { labId: LabId; embedded?: boolean }) {

@@ -85,6 +85,11 @@ export interface WireInstr {
   args: number[];
 }
 
+/**
+ * 注意：WireProgram 是"写盘用"的扁平布局（操作码 + 操作数个数 + 操作数），
+ * 刻意省略了 encoder.ts 里的帧长与类型位串。它和帧式字节流的长度不可直接比较，
+ * 站点与书稿里凡是把两者并排的地方，都注明"两套布局"。
+ */
 export interface WireProgram {
   registers: number;
   pool: number[];

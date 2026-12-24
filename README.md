@@ -16,16 +16,22 @@ JSVMP技术通过将JavaScript源代码转换为自定义的字节码，并通�
 
 | 实验 | 内容 | 技术 |
 | --- | --- | --- |
-| 保护流水线 | 源码 → AST → 指令 → 字节 → VM 的粒子流 | D3.js |
-| AST 探查器 | acorn 实时解析、树与源码联动高亮 | D3.js |
-| 指令集工作台 | 浏览指令集，逐字节观察指令编码 | React |
+| 保护流水线 | 四条传送带并排展示真实样本，点任意一颗看它在各形态下的"分身" | D3.js |
+| AST 探查器 | acorn 实时解析、树与源码联动高亮、折叠子树 | D3.js |
+| AST 改写沙盒 | 内联改写 / 变量提升 / 作用域遮蔽，改写前后指令流与语义对照 | React |
+| 指令集工作台 | 浏览指令集，逐字节观察指令编码与往返解码 | React |
 | 字节码视图 | 字节转储、常量池、名字表、反汇编 | React |
 | 虚拟机单步调试器 | 寄存器、实参栈、作用域链、调用栈单步执行 | React |
+| 三维虚拟机 | 寄存器立柱、实参立方体、调用栈厚板，可旋转缩放 | three.js |
+| 控制流图 | 基本块、跳转边、循环回边、真实执行热度、模拟打乱 | D3.js |
 | 混淆实验室 | 操作码重映射、操作数/常量加密、NOP 注入、熵对比 | React |
+| 完整性校验 | 手改一颗字节，看结构检查与指纹链如何发现 | D3.js |
 | 性能实验室 | 原生 vs VM 耗时、规模-步数曲线 | D3.js |
 | 受保护计算器 | 把表达式求值器编译进 VM 并叠加保护 | React |
 
-首页视觉使用 three.js 实时渲染字节立方体晶格。站点的核心实现位于 `site/src/vm/`，并配有单元测试（`npm test`）。
+首页视觉使用 three.js 实时渲染字节立方体晶格；在没有 WebGL 的环境下自动退回 SVG 晶格，不会让页面白屏。
+站点的核心实现位于 `site/src/vm/`，并配有单元测试（`npm test`）：编译器语义、编码可逆、VM 产生式、
+反汇编格式、指令集与书稿对齐、篡改检测，共 26 项断言。
 
 ## 项目结构
 
@@ -44,14 +50,14 @@ jsvmp-book/
 │   └── chapter09.md     # 第9章：总结与展望
 │
 ├── site/                # TypeScript + React 交互式站点（部署于 GitHub Pages）
-└── code/                # 代码实现
-    ├── chapter02/       # 第2章代码
-    ├── chapter03/       # 第3章代码
-    ├── chapter04/       # 第4章代码
-    ├── chapter05/       # 第5章代码
-    ├── chapter06/       # 第6章代码
-    ├── chapter07/       # 第7章代码
-    └── chapter08/       # 第8章代码
+│   ├── src/vm/          # 参考实现：指令集 / 编译器 / 编码器 / 解释器 / 混淆器
+│   ├── src/demos/       # 12 个章节内嵌交互实验
+│   └── public/          # 静态资源（含书稿架构 SVG）
+└── code/                # 可 node 直接运行的语言实现
+    ├── shared/          # 字节码格式的唯一定义（第 4/5/6 章共用）
+    ├── chapter04/       # Babel → VM 指令的编译器
+    ├── chapter05/       # VM 解释器（含测试字节码）
+    └── chapter06/       # 混淆器（操作码重映射 / 操作数加密 / NOP 注入）
 ```
 
 ## 主要内容
@@ -90,21 +96,29 @@ cd docs
 
 ### 运行代码示例
 
-1. 安装Node.js环境（14.0+版本）
+需要 Node.js 18+（第 4/5 章的示例用到了较新的语法）。
 
-2. 进入相应章节的代码目录
 ```bash
-cd code/chapterXX
-```
-
-3. 安装依赖
-```bash
+# 第 4 章：把 JavaScript 编译成自定义 VM 指令
+cd code/chapter04
 npm install
-```
+node src/index.js examples/factorial.js   # 打印指令流并写出 .jsvmp
+npm test
 
-4. 运行示例
-```bash
-npm run example
+# 第 5 章：解释执行第 4 章产出的字节码
+cd ../chapter05
+npm install
+node examples/compile-and-run.js
+npm test
+
+# 第 6 章：混淆（无需安装依赖）
+cd ../chapter06
+npm test
+node src/index.js ../chapter05/test_bytecode/factorial.jsvmp /tmp/out.json
+
+# 字节码格式的跨章回归测试
+cd ../shared
+node --test format.test.js
 ```
 
 ## 技术特点
@@ -130,7 +144,10 @@ npm run example
 - 改进代码实现
 - 分享使用经验和最佳实践
 
-请参考[贡献指南](./CONTRIBUTING.md)了解详细信息。
+改动方式很简单：书稿在 `docs/`，站点与实验在 `site/`，可运行的语言实现在 `code/chapter04`–`code/chapter06`。
+提交前请跑一遍 `cd site && npm test && npm run build`，以及你改到的那章 `code/` 下的 `npm test`。
+
+修改正文只需改 `docs/*.md`——站点构建时直接读取书稿，改完推到 `main` 就会自动重新部署。
 
 ## 版权和许可
 
@@ -138,9 +155,9 @@ npm run example
 
 ## 联系方式
 
-- 项目主页：https://github.com/your-username/jsvmp-book
-- 问题反馈：https://github.com/your-username/jsvmp-book/issues
-- 电子邮件：your-email@example.com
+- 项目主页：<https://github.com/JSREI/jsvmp-book>
+- 在线阅读：<https://jsrei.github.io/jsvmp-book/>
+- 问题反馈：<https://github.com/JSREI/jsvmp-book/issues>
 
 ## 致谢
 

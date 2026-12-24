@@ -6,6 +6,9 @@ on:
     paths:
       - 'site/**'
       - 'docs/**'
+      # 书稿里的图片引用 ../site/public/ 与 ../code/ 下的资源，构建时会一起进产物
+      - 'code/**/*.png'
+      - 'code/**/*.svg'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -36,6 +39,15 @@ jobs:
 
       - name: Run VM tests
         working-directory: site
+        run: npm test
+
+      # code/ 下的章节实现与字节码格式是站点的"参考真源"，部署前确保它们自己也是通的
+      - name: Run shared bytecode format tests
+        working-directory: code/shared
+        run: node --test format.test.js
+
+      - name: Run chapter 6 obfuscator tests
+        working-directory: code/chapter06
         run: npm test
 
       - name: Build site

@@ -863,9 +863,63 @@ console.log('Bytecode saved to factorial.jsvmp');
 
 ## 4.7 项目实践：实现一个简单的JavaScript到VM指令转换器
 
-现在，让我们将本章的知识应用到实践中，实现一个简单的转换器，可以将基本的JavaScript代码转换为我们设计的VM指令：
+现在，让我们将本章的知识应用到实践中，实现一个简单的转换器，可以将基本的 JavaScript 代码转换为我们设计的 VM 指令。
 
-[完整代码见 `code/chapter04` 目录]
+`code/chapter04/` 里是一份可以 `npm start` 直接跑的完整实现，结构与本章讲的一致：
+
+```
+code/chapter04/
+├── src/
+│   ├── symbolTable.js          # 4.2.1 的符号表
+│   ├── instructionGenerator.js # 4.3 的指令生成器
+│   ├── astCompiler.js          # AST 遍历 → 指令的调度层
+│   ├── encoder.js              # 4.5 的序列化
+│   └── index.js                # 命令行入口
+└── examples/factorial.js       # 示例输入
+```
+
+跑一次：
+
+```bash
+cd code/chapter04
+npm install
+node src/index.js examples/factorial.js   # 编译并打印指令流
+npm test                                  # 运行编译器自测
+```
+
+`examples/factorial.js` 编译出的前几条指令长这样：
+
+```
+0: JUMP 19                    # 跳过函数体
+1: ENTER_SCOPE                # 函数体：进入作用域
+2: LOAD_VAR 0, n              # R0 = n
+3: LOAD_CONST 1, 1            # R1 = 1
+4: LE 2, 0, 1                 # R2 = (R0 <= R1)
+5: JUMP_IF_FALSE 2, 8         # 不满足就跳去递归分支
+...
+19: DEF_FUNC 12, factorial ...  # 函数对象在此刻才被创建
+```
+
+注意 `JUMP 19`：函数声明被编译成"内联代码段 + 一次跳过"，这是第 4 章讲的
+"函数体在编译期就知道全部指令，在运行期才被创建为对象"的直接体现。
+至于实参怎么传，这一实现走的是书中 4.3 的"内联实参寄存器"约定（`CALL dst, fn, argc, …argRegs`），
+与站点版 `site/src/vm/` 的 `ARG` 实参栈约定不同——两种约定在第 3 章 3.4.4 的补充说明里有对比。
+
+同一份逻辑在浏览器里也有一个可交互的版本：第 4 章正文中嵌入的"虚拟机单步调试器"
+用的是 `site/src/vm/compiler.ts`（acorn 版），你可以改源码、看指令流怎么变。
+
+两处**不是同一套字节格式**，对照阅读时请留意：
+
+| | `code/chapter04` | `site/src/vm/compiler.ts` |
+| --- | --- | --- |
+| 解析器 | Babel | acorn |
+| 函数定义 | `DEF_FUNC dst, name, argc, addr, "params"`（5 个操作数） | `DEF_FUNC dst, funcId`（2 个），函数元数据另存在 program.funcs |
+| 返回 | `RETURN flag[, reg]` | `RETURN reg`（无标志位） |
+| 调用 | `CALL dst, fn, argc, …argRegs`（内联实参） | `ARG` 逐条压栈 + `CALL dst, fn, argc` |
+| 编码 | `code/shared` 的扁平变长布局 | 帧式布局（帧长 + 类型位串） |
+
+指令**名字与操作码**两边相同（都由第 3 章的表定义），所以"指令流长什么样"可以直接对照；
+而"字节怎么排"两套不同，见第 3 章 3.2.3 的对比。
 
 ## 4.8 总结
 

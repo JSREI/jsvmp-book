@@ -12,6 +12,7 @@
 
 import type { Program, Instr } from './encoder';
 import { encodeProgram } from './encoder';
+import { OP_BY_NAME, type OpDef } from './isa';
 
 type Value = unknown;
 
@@ -82,6 +83,8 @@ interface Frame {
   env: Env;
   envStack: Env[];
   thisValue: Value;
+  /** 进入该帧时压入的实参（已格式化），仅用于展示 */
+  argsText?: string[];
 }
 
 export interface VarEntry {
@@ -89,6 +92,22 @@ export interface VarEntry {
   name: string;
   value: string;
   kind: 'primitive' | 'object' | 'function';
+}
+
+/** 调用栈里的一帧（只读快照，供"栈帧动画"类实验绘制） */
+export interface FrameSnapshot {
+  id: number;
+  fnName: string;
+  pc: number;
+  returnPc: number;
+  dstReg: number;
+  /** 该帧寄存器槽里非 undefined 的数量 */
+  liveRegs: number;
+  /** 该帧环境链长度（含全局） */
+  envDepth: number;
+  /** 该帧捕获的闭包父环境标签，undefined 表示父环境就是全局 */
+  closureOf?: string;
+  args: string[];
 }
 
 export interface VMState {
@@ -107,6 +126,8 @@ export interface VMState {
   last?: { text: string; kind: 'ok' | 'err' | 'end' | 'call' | 'return' };
   /** 当前帧相对函数入口的偏移，用于高亮函数体 */
   functionName?: string;
+  /** 完整调用栈（栈底在前） */
+  frames: FrameSnapshot[];
 }
 
 export interface VMHost {
@@ -311,6 +332,27 @@ export class VM {
       error: this.error,
       last: this.last,
       functionName: f.fnName === '<script>' ? undefined : f.fnName,
+      frames: this.frames.map((fr) => {
+        let envDepth = 0;
+        let env: Env | null = fr.envStack[fr.envStack.length - 1];
+        while (env) {
+          envDepth++;
+          env = env.parent;
+          if (envDepth > 12) break;
+        }
+        const parent = fr.env.parent;
+        return {
+          id: fr.id,
+          fnName: fr.fnName,
+          pc: fr.pc,
+          returnPc: fr.returnPc,
+          dstReg: fr.dstReg,
+          liveRegs: fr.regs.filter((r) => r !== undefined).length,
+          envDepth,
+          closureOf: parent && parent !== this.globals ? parent.label : undefined,
+          args: fr.argsText ?? [],
+        };
+      }),
     };
   }
 
@@ -460,9 +502,9 @@ export class VM {
       case 'BIT_AND':
       case 'BIT_OR':
       case 'BIT_XOR':
-      case 'SHL':
-      case 'SHR':
-      case 'USHR': {
+      case 'SHIFT_LEFT':
+      case 'SHIFT_RIGHT':
+      case 'SHIFT_URIGHT': {
         const x = Number(R[a[1]]) | 0;
         const y = Number(R[a[2]]) | 0;
         let v: number;
@@ -470,8 +512,8 @@ export class VM {
           case 'BIT_AND': v = x & y; break;
           case 'BIT_OR': v = x | y; break;
           case 'BIT_XOR': v = x ^ y; break;
-          case 'SHL': v = x << y; break;
-          case 'SHR': v = x >> y; break;
+          case 'SHIFT_LEFT': v = x << y; break;
+          case 'SHIFT_RIGHT': v = x >> y; break;
           default: v = x >>> y; break;
         }
         set(a[0], v);
@@ -529,10 +571,10 @@ export class VM {
         return `跳转到指令 ${a[0]}`;
       }
 
-      case 'JIF_TRUE':
-      case 'JIF_FALSE': {
+      case 'JUMP_IF_TRUE':
+      case 'JUMP_IF_FALSE': {
         const cond = truthy(R[a[0]]);
-        const take = instr.name === 'JIF_TRUE' ? cond : !cond;
+        const take = instr.name === 'JUMP_IF_TRUE' ? cond : !cond;
         if (take) f.pc = a[1];
         const t = `条件 ${fmt(R[a[0]])} = ${cond} → ${take ? `跳转到 ${a[1]}` : '顺序执行'}`;
         this.setLast(t, 'ok');
@@ -563,6 +605,7 @@ export class VM {
           });
           env.define('arguments', args);
           const frame = this.makeFrame(fn.name, fn.start, Math.max(fn.registers, 8), env, thisValue, f.pc, a[0]);
+          frame.argsText = args.map((x) => fmt(x));
           this.frames.push(frame);
           const t = `${keyText ? `${keyText}(` : `${fn.name}(`}${args.map((x) => fmt(x)).join(', ')}) → 压入栈帧 #${frame.id}`;
           this.setLast(t, 'call');
@@ -634,6 +677,48 @@ export class VM {
         const key = String(R[a[1]]);
         const ok = delete obj[key];
         const t = `delete ${fmt(obj)}[${JSON.stringify(key)}] → ${ok}`;
+        this.setLast(t, 'ok');
+        return t;
+      }
+
+      case 'GET_ELEMENT': {
+        // 与 GET_PROP 的区别只在语义约定：这里按"整数下标"读，越界得 undefined
+        const obj = R[a[1]];
+        const idx = Number(R[a[2]]) >>> 0;
+        const v = obj == null ? undefined : (obj as any)[idx];
+        set(a[0], v);
+        const t = `R${a[0]} ← ${fmt(obj)}[${idx}] = ${fmt(v)}`;
+        this.setLast(t, 'ok');
+        return t;
+      }
+
+      case 'SET_ELEMENT': {
+        const obj = R[a[0]];
+        if (obj == null) throw new TypeError(`Cannot set element of ${obj}`);
+        const idx = Number(R[a[1]]) >>> 0;
+        Reflect.set(Object(obj), String(idx), R[a[2]]);
+        const t = `${fmt(obj)}[${idx}] ← ${fmt(R[a[2]])}`;
+        this.setLast(t, 'ok');
+        return t;
+      }
+
+      case 'HAS_PROP': {
+        const obj = R[a[1]];
+        const key = R[a[2]];
+        const has = obj != null && Reflect.has(Object(obj), String(key));
+        set(a[0], has);
+        const t = `R${a[0]} ← (${JSON.stringify(key)} in ${fmt(obj)}) = ${has}`;
+        this.setLast(t, 'ok');
+        return t;
+      }
+
+      case 'CREATE_CLOSURE': {
+        // 从一个函数对象派生闭包：新的 VMFunction 以当前环境为父环境
+        const src = R[a[1]];
+        if (!isVMFunction(src)) throw new TypeError(`CREATE_CLOSURE 需要一个 VM 函数，实际得到 ${fmt(src)}`);
+        const fn: VMFunction = { ...src, env: this.curEnv };
+        set(a[0], fn);
+        const t = `R${a[0]} ← 闭包 ${fn.name}（捕获作用域 ${this.curEnv.label}）`;
         this.setLast(t, 'ok');
         return t;
       }
@@ -724,14 +809,34 @@ export function runSource(program: Program, host: VMHost = {}) {
 }
 
 /** 反汇编文本（用于展示"字节码"之外的便于阅读形式） */
+/**
+ * 反汇编：按指令定义里的"操作数种类"渲染每个参数（寄存器 R、名字 "x"、常量池 k→值、跳转 @addr）。
+ * 早期版本按位置猜（只对 LOAD_VAR/STORE_VAR 特判），结果 `LOAD_VAR` 会印成 `a, R0`，与书稿正好相反。
+ */
 export function disasmText(program: Program): string[] {
   return program.code.map((ins, i) => {
-    const args = ins.args.map((av, idx) => {
-      if (ins.name === 'LOAD_VAR' || ins.name === 'STORE_VAR') return idx === 0 ? program.names[av] : `R${av}`;
-      return String(av);
-    });
-    return `${String(i).padStart(3, '0')}  ${ins.name.padEnd(12)} ${args.join(', ')}`;
+    const def = OP_BY_NAME[ins.name];
+    const args = ins.args.map((av, idx) => renderOperand(program, ins, def, av, idx));
+    return `${String(i).padStart(3, '0')}  ${ins.name.padEnd(13)} ${args.join(', ')}`;
   });
+}
+
+export function renderOperand(program: Program, ins: Instr, def: OpDef | undefined, value: number, idx: number): string {
+  const kind = def?.operands[idx]?.kind;
+  switch (kind) {
+    case 'reg':
+      return `R${value}`;
+    case 'name':
+      return `"${program.names[value] ?? '#' + value}"`;
+    case 'const':
+      return value === 0 ? 'undefined' : JSON.stringify(program.pool[value]);
+    case 'addr':
+      return `@${value}`;
+    case 'imm':
+      return String(value);
+    default:
+      return String(value);
+  }
 }
 
 /** 编码统计 */

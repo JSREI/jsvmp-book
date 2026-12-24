@@ -1,5 +1,6 @@
 /**
- * JSVMP 教学版指令集定义（与书中第 3 章的操作码表保持一致）。
+ * JSVMP 教学版指令集定义——与书中第 3 章 3.4 的操作码表逐条对应（含 0x35..0x37 的 try/catch 保留位说明）。
+ * 命名以书稿为准：书里叫 SHIFT_LEFT / JUMP_IF_FALSE，这里就叫这个，避免读者在两边来回翻译。
  *
  * 每条指令都带元数据，供 UI 展示：所属分类、操作数含义、说明。
  */
@@ -59,9 +60,9 @@ export const ISA: OpDef[] = [
   op('BIT_OR', 0x1a, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '按位或'),
   op('BIT_XOR', 0x1b, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '按位异或'),
   op('BIT_NOT', 0x1c, 'arith', [['reg', 'dst'], ['reg', 'a']], '按位取反'),
-  op('SHL', 0x1d, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '左移'),
-  op('SHR', 0x1e, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '算术右移'),
-  op('USHR', 0x1f, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '无符号右移'),
+  op('SHIFT_LEFT', 0x1d, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '左移'),
+  op('SHIFT_RIGHT', 0x1e, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '算术右移'),
+  op('SHIFT_URIGHT', 0x1f, 'arith', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '无符号右移'),
 
   op('EQ', 0x20, 'compare', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '宽松相等 =='),
   op('NE', 0x21, 'compare', [['reg', 'dst'], ['reg', 'a'], ['reg', 'b']], '宽松不等 !='),
@@ -74,21 +75,30 @@ export const ISA: OpDef[] = [
   op('TYPEOF', 0x28, 'compare', [['reg', 'dst'], ['reg', 'a']], 'typeof 结果字符串'),
 
   op('JUMP', 0x30, 'control', [['addr', 'target']], '无条件跳转'),
-  op('JIF_TRUE', 0x31, 'control', [['reg', 'cond'], ['addr', 'target']], '条件为真则跳转'),
-  op('JIF_FALSE', 0x32, 'control', [['reg', 'cond'], ['addr', 'target']], '条件为假则跳转'),
+  op('JUMP_IF_TRUE', 0x31, 'control', [['reg', 'cond'], ['addr', 'target']], '条件为真则跳转'),
+  op('JUMP_IF_FALSE', 0x32, 'control', [['reg', 'cond'], ['addr', 'target']], '条件为假则跳转'),
   op('ARG', 0x39, 'control', [['reg', 'src']], '把参数压入实参栈'),
   op('CALL', 0x33, 'control', [['reg', 'dst'], ['reg', 'fn'], ['imm', 'argc']], '调用函数，弹出 argc 个实参'),
   op('CALL_METHOD', 0x3a, 'control', [['reg', 'dst'], ['reg', 'obj'], ['reg', 'key'], ['imm', 'argc']], '以 obj 为 this 调用方法'),
   op('RETURN', 0x34, 'control', [['reg', 'src']], '从函数返回'),
   op('THROW', 0x38, 'control', [['reg', 'src']], '抛出异常'),
+  // 书中 3.4.4 预留了 TRY_START/TRY_END/CATCH（0x35..0x37）与 GET_ELEMENT/HAS_PROP 等；
+  // 本教学实现只执行 CATCH 之外的部分，三者在表里保留为"未实现"状态，避免读者在书与站点之间对不上号。
+  op('TRY_START', 0x35, 'control', [['addr', 'catchTarget']], '开始 try 块：把 catch 地址压入异常处理器栈（未执行）'),
+  op('TRY_END', 0x36, 'control', [], '结束 try 块：弹出异常处理器栈（未执行）'),
+  op('CATCH', 0x37, 'control', [['reg', 'dst']], 'catch 入口：接收异常对象（未执行）'),
 
   op('NEW_OBJECT', 0x40, 'object', [['reg', 'dst']], '创建空对象'),
   op('NEW_ARRAY', 0x41, 'object', [['reg', 'dst'], ['imm', 'count']], '弹出 count 个值创建数组'),
   op('GET_PROP', 0x42, 'object', [['reg', 'dst'], ['reg', 'obj'], ['reg', 'key']], '读取 obj[key]'),
   op('SET_PROP', 0x43, 'object', [['reg', 'obj'], ['reg', 'key'], ['reg', 'val']], '写入 obj[key] = val（表达式值为 val）'),
+  op('GET_ELEMENT', 0x44, 'object', [['reg', 'dst'], ['reg', 'obj'], ['reg', 'key']], '按整数下标取元素（数组 / 类数组）'),
+  op('SET_ELEMENT', 0x45, 'object', [['reg', 'obj'], ['reg', 'key'], ['reg', 'val']], '按整数下标写元素'),
   op('DELETE_PROP', 0x46, 'object', [['reg', 'obj'], ['reg', 'key']], '删除属性'),
+  op('HAS_PROP', 0x47, 'object', [['reg', 'dst'], ['reg', 'obj'], ['reg', 'key']], '检查属性是否存在（in 运算）'),
 
   op('DEF_FUNC', 0x50, 'func', [['reg', 'dst'], ['imm', 'funcId']], '创建函数对象（捕获当前环境）'),
+  op('CREATE_CLOSURE', 0x51, 'func', [['reg', 'dst'], ['reg', 'fn']], '从一个函数对象派生闭包，绑定当前环境'),
   op('BIND_THIS', 0x54, 'func', [['reg', 'dst'], ['reg', 'src']], '复制 this 到寄存器'),
   op('ENTER_SCOPE', 0x52, 'func', [], '进入块级作用域'),
   op('EXIT_SCOPE', 0x53, 'func', [], '退出块级作用域'),
@@ -115,9 +125,9 @@ export const BINARY_TO_OP: Record<string, string> = {
   '&': 'BIT_AND',
   '|': 'BIT_OR',
   '^': 'BIT_XOR',
-  '<<': 'SHL',
-  '>>': 'SHR',
-  '>>>': 'USHR',
+  '<<': 'SHIFT_LEFT',
+  '>>': 'SHIFT_RIGHT',
+  '>>>': 'SHIFT_URIGHT',
   '==': 'EQ',
   '!=': 'NE',
   '<': 'LT',

@@ -23,7 +23,11 @@ export type LabId =
   | 'vm'
   | 'obfuscator'
   | 'perf'
-  | 'calculator';
+  | 'calculator'
+  | 'rewrite'
+  | 'cfg'
+  | 'vm3d'
+  | 'integrity';
 
 export interface LabMeta {
   id: LabId;
@@ -42,6 +46,10 @@ export const LABS: LabMeta[] = [
   { id: 'obfuscator', title: '混淆实验室', en: 'Obfuscator', blurb: '操作码重映射、操作数加密、NOP 注入与常量加密', accent: '#ff6fb5' },
   { id: 'perf', title: '性能实验室', en: 'Performance', blurb: '实测解释执行的代价，以及优化前后的步数与耗时', accent: '#ffb86b' },
   { id: 'calculator', title: '受保护计算器', en: 'Case Study', blurb: '把计算器核心逻辑编译进 VM，并叠加多层保护', accent: '#86efac' },
+  { id: 'rewrite', title: 'AST 改写沙盒', en: 'Rewrite Sandbox', blurb: '内联改写、变量提升、作用域遮蔽——改写前后指令流与语义对照', accent: '#a78bfa' },
+  { id: 'cfg', title: '控制流图', en: 'Control Flow', blurb: '把指令切成基本块，画出跳转与回边，并叠加真实执行热度', accent: '#60a5fa' },
+  { id: 'vm3d', title: '三维虚拟机', en: '3D VM', blurb: '寄存器立柱、实参立方体、调用栈厚板——用 three.js 把运行时空间化', accent: '#46e0d0' },
+  { id: 'integrity', title: '完整性校验', en: 'Integrity', blurb: '手改一颗字节，看结构检查与指纹链如何一层层发现它', accent: '#ff6fb5' },
 ];
 
 export const CHAPTERS: ChapterMeta[] = [
@@ -52,7 +60,10 @@ export const CHAPTERS: ChapterMeta[] = [
     en: 'Overview',
     tagline: '把代码藏进解释器：一种重构执行方式的保护思路',
     accent: '#46e0d0',
-    demos: [{ after: '1.3', lab: 'pipeline' }],
+    demos: [
+      { after: '1.3', lab: 'pipeline' },
+      { after: '1.5', lab: 'vm3d' },
+    ],
   },
   {
     id: 'chapter02',
@@ -61,7 +72,10 @@ export const CHAPTERS: ChapterMeta[] = [
     en: 'Analysis',
     tagline: '一切转换的起点：抽象语法树与作用域',
     accent: '#a78bfa',
-    demos: [{ after: '2.1', lab: 'ast' }],
+    demos: [
+      { after: '2.1', lab: 'ast' },
+      { after: '2.3', lab: 'rewrite' },
+    ],
   },
   {
     id: 'chapter03',
@@ -73,6 +87,7 @@ export const CHAPTERS: ChapterMeta[] = [
     demos: [
       { after: '3.3', lab: 'isa' },
       { after: '3.6', lab: 'bytecode' },
+      { after: '3.7', lab: 'integrity' },
     ],
   },
   {
@@ -82,7 +97,10 @@ export const CHAPTERS: ChapterMeta[] = [
     en: 'Compiler',
     tagline: '从语法树到指令流：编译前端的中端之旅',
     accent: '#ff6fb5',
-    demos: [{ after: '4.5', lab: 'vm' }],
+    demos: [
+      { after: '4.3', lab: 'rewrite' },
+      { after: '4.5', lab: 'vm' },
+    ],
   },
   {
     id: 'chapter05',
@@ -91,7 +109,10 @@ export const CHAPTERS: ChapterMeta[] = [
     en: 'Interpreter',
     tagline: '寄存器、环境链与栈帧构成的运行时',
     accent: '#46e0d0',
-    demos: [{ after: '5.3', lab: 'vm' }],
+    demos: [
+      { after: '5.3', lab: 'vm3d' },
+      { after: '5.4', lab: 'cfg' },
+    ],
   },
   {
     id: 'chapter06',
@@ -100,7 +121,10 @@ export const CHAPTERS: ChapterMeta[] = [
     en: 'Obfuscation',
     tagline: '让字节码本身也成为谜题',
     accent: '#ff6fb5',
-    demos: [{ after: '6.3', lab: 'obfuscator' }],
+    demos: [
+      { after: '6.3', lab: 'obfuscator' },
+      { after: '6.5', lab: 'integrity' },
+    ],
   },
   {
     id: 'chapter07',
@@ -109,7 +133,10 @@ export const CHAPTERS: ChapterMeta[] = [
     en: 'Performance',
     tagline: '在保护强度与执行速度之间找平衡',
     accent: '#ffb86b',
-    demos: [{ after: '7.2', lab: 'perf' }],
+    demos: [
+      { after: '7.2', lab: 'perf' },
+      { after: '7.3', lab: 'cfg' },
+    ],
   },
   {
     id: 'chapter08',

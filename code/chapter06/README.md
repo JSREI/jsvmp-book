@@ -1,146 +1,36 @@
-# JSVMP混淆器
+# 第 6 章 · JSVMP 混淆器（Node 版）
 
-本项目实现了JSVMP的代码混淆与保护功能，包括指令混淆、控制流混淆、数据保护和反调试等特性。
+实现与站点 `site/src/vm/obfuscate.ts` 同一套算法的命令行版本，用于把第 4 章产出的字节码
+做多层变换，并可验证"混淆只改变形态、不改变语义"。
 
-## 项目结构
+## 四层可单独开关的变换
 
-```
-src/
-  ├── obfuscator/           # 混淆器核心实现
-  │   ├── instruction.js    # 指令混淆
-  │   ├── controlflow.js    # 控制流混淆
-  │   ├── data.js          # 数据保护
-  │   └── antidebug.js     # 反调试实现
-  ├── utils/               # 工具函数
-  │   ├── crypto.js        # 加密工具
-  │   ├── random.js        # 随机数生成
-  │   └── transform.js     # 代码转换工具
-  ├── config.js           # 配置文件
-  └── index.js            # 入口文件
-test/                    # 测试用例
-  ├── instruction.test.js
-  ├── controlflow.test.js
-  ├── data.test.js
-  └── antidebug.test.js
-examples/               # 示例代码
-  ├── simple.js         # 简单示例
-  ├── advanced.js       # 高级示例
-  └── run.js           # 运行示例
-```
+| 变换 | 实现 | 可逆 |
+| --- | --- | --- |
+| 操作码重映射 | `buildKey()` 用种子生成置换表（双射） | ✓ 反查表 |
+| 操作数加密 | 位置相关异或 `a ^ (key + i*17)` | ✓ 同式再异或 |
+| 常量位加密 | 字符串哈希成 32 位整数 | 教材版用原文找回 |
+| NOP 注入 | `injectNops()` 插空指令并重映射跳转目标 | ✓ 下标映射 |
 
-## 功能特性
+## 运行
 
-1. 指令混淆
-   - 动态指令编码
-   - 操作码映射
-   - 指令多态变换
-   - 指令流水印
-
-2. 控制流混淆
-   - 基本块重排序
-   - 虚假分支注入
-   - 循环变形
-   - 间接跳转
-
-3. 数据保护
-   - 字符串加密
-   - 常量保护
-   - 动态解密
-   - 白盒加密
-
-4. 反调试保护
-   - 开发者工具检测
-   - 断点检测
-   - 时间差检测
-   - 环境检测
-
-## 使用方法
-
-1. 安装依赖：
 ```bash
-npm install
+cd code/chapter06
+npm test                                        # 语义不变、双射、跳转重映射的回归测试（无需 npm install）
+node src/index.js ../chapter05/test_bytecode/factorial.jsvmp /tmp/out.json
 ```
 
-2. 运行测试：
-```bash
-npm test
+CLI 会打印指令条数变化、字节熵与映射样例，并自检"还原后的指令条数一致"。
+输出是 JSON 形态的"写盘表示"——教材版不额外定义二进制容器格式，
+真正的解密执行走 `decodeWithKey()`（见 `test/obfuscate.test.js`）。
+
+## 目录
+
+```
+src/obfuscator.js   # 四种变换 + 密钥生成 + 熵计算
+src/index.js        # 命令行入口
+test/               # node --test 回归测试
 ```
 
-3. 构建项目：
-```bash
-npm run build
-```
-
-4. 运行示例：
-```bash
-npm run example
-```
-
-## 配置选项
-
-在`src/config.js`中可以配置混淆参数：
-
-```javascript
-{
-  instruction: {
-    enableDynamicEncoding: true,    // 启用动态指令编码
-    enablePolymorphism: true,       // 启用指令多态
-    watermarkLevel: 'medium'        // 水印强度
-  },
-  controlFlow: {
-    enableFakeJumps: true,         // 启用虚假跳转
-    blockReorderingLevel: 'high',   // 块重排序级别
-    loopTransformLevel: 'medium'    // 循环变形级别
-  },
-  data: {
-    stringEncryption: 'aes',       // 字符串加密算法
-    constantProtection: true,      // 常量保护
-    whiteBoxLevel: 'high'         // 白盒保护级别
-  },
-  antiDebug: {
-    enableDevToolsCheck: true,     // 检测开发者工具
-    enableTimeCheck: true,         // 检测时间差
-    enableStackTrace: true         // 检测堆栈跟踪
-  }
-}
-```
-
-## API文档
-
-### 基本用法
-
-```javascript
-const { obfuscate } = require('jsvmp-obfuscator');
-
-// 混淆代码
-const result = obfuscate(sourceCode, {
-  // 配置选项
-});
-
-// 输出混淆后的代码
-console.log(result.code);
-```
-
-### 高级用法
-
-```javascript
-const { createObfuscator } = require('jsvmp-obfuscator');
-
-// 创建混淆器实例
-const obfuscator = createObfuscator({
-  // 自定义配置
-});
-
-// 添加自定义转换器
-obfuscator.addTransformer(myCustomTransformer);
-
-// 执行混淆
-const result = obfuscator.process(sourceCode);
-```
-
-## 注意事项
-
-1. 混淆会增加代码体积，建议只对关键代码进行保护
-2. 过度混淆可能影响性能，请根据实际需求调整配置
-3. 某些混淆选项可能与特定浏览器不兼容，使用前请充分测试
-4. 建议保留原始代码映射，以便调试和维护 
+> 与书稿第 6 章对应：6.3 指令混淆、6.4 数据保护、6.6 混淆器实现。
+> 书中提到的控制流重组 / 虚假分支属于"进阶练习"，本实现未包含，也不在示例里假装提供。

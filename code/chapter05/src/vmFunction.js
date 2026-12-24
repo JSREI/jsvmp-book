@@ -10,11 +10,12 @@ class VMFunction {
    * @param {number} instructionPointer - 函数体起始指令地址
    * @param {Environment} [capturedEnv] - 捕获的环境（闭包）
    */
-  constructor(name, paramCount, instructionPointer, capturedEnv = null) {
+  constructor(name, paramCount, instructionPointer, capturedEnv = null, paramNames = []) {
     this.name = name;
     this.paramCount = paramCount;
     this.instructionPointer = instructionPointer;
     this.capturedEnv = capturedEnv;
+    this.paramNames = paramNames;
   }
   
   /**

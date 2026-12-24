@@ -27,8 +27,9 @@ if (restored !== null) {
 
 // 入口路径需要带结尾斜杠，否则相对资源会挂到错误层级
 window.addEventListener('error', (e) => {
+  // 只在应用压根没启动时兜底；运行中的组件错误交给 React 自己处理，别把整页清空
   const el = document.getElementById('root');
-  if (el && !el.hasChildNodes()) {
+  if (el && el.childElementCount === 0) {
     el.innerHTML = `<pre style="padding:32px;color:#ff7a7a;font-family:monospace;white-space:pre-wrap">启动失败：${String(e.message)}</pre>`;
   }
 });

@@ -111,14 +111,33 @@ function verifyCodeIntegrity(code, signature) {
 ```
 
 2. **操作码映射表**
+
+映射表必须是一个**置换**：每个原始操作码都被换成一个新值，且两两不重复——否则解码时就分不清
+哪个字节是哪个指令。做法是先用固定种子的伪随机数发生器打出候选值，遇到重复就重掷，直到整张表铺开：
+
 ```javascript
-const opcodeMap = {
-    'ADD': generateRandomOpcode(),
-    'SUB': generateRandomOpcode(),
-    'MUL': generateRandomOpcode(),
-    // ...其他指令
-};
+// site/src/vm/obfuscate.ts 里的实现（节选）
+export function buildKey(seed, options) {
+  const next = rng(seed);                   // mulberry32，同一种子 → 同一张表
+  const opcodeMap = {};
+  const opcodeInv = {};
+  const used = new Set();
+  for (const op of Object.values(OP_BY_NAME)) {
+    let mapped;
+    do {                                    // 重掷到不冲突为止
+      mapped = Math.floor(next() * 0x100) & 0xff;
+    } while (used.has(mapped));
+    used.add(mapped);
+    opcodeMap[op.code] = mapped;            // 写盘用这张
+    opcodeInv[mapped] = op.code;            // 运行时的解码表
+  }
+  return { seed, opcodeMap, opcodeInv, /* … */ };
+}
 ```
+
+以种子 1337 为例，`LOAD_CONST(0x01)` 被换成 `0x30`、`STORE_VAR(0x03)` 被换成 `0xA4`、
+`ADD(0x10)` 被换成 `0x61`。换一张种子，整张表重排；但**解码器手里必须有同一张反表**。
+所以真正的产品不会把表明摆着放进代码，而是把它拆散、用若干常量拼出来，或在运行时分几步算出来。
 
 3. **多态指令实现**
 - 等价指令替换
@@ -145,15 +164,27 @@ function calculate(x) {
 }
 
 // 混淆后
-function calculate(x) {
-    if (complexPredicate()) {
+function calculate(x, seed) {
+    if (absurdPredicate(seed, x)) {   // 真值对给定的 seed/x 恒定，但读代码的人看不出来
         x = transform1(x);
     } else {
         x = transform2(x);
     }
     return x;
 }
+
+// 两个分支必须都把 x 变成同一个值，否则语义就变了。
+// 一个真实可用的形态：分支选择由"输入本身编码的种子"决定。
+function absurdPredicate(seed, x) {
+    const h = (seed * 1103515245 + 12345) >>> 0;
+    return ((h ^ (x | 0)) & 1) === (h & 1);   // 对同一次调用是确定值
+}
 ```
+
+注意最后一句：**虚假分支的两个出口必须等价**。真实混淆器在插入分支时，
+会给两支都写上"把 x 变成正确值"的代码，只是路径不同。如果两支结果不一致，程序会随机出错——
+这是很多自研混淆器上线后"偶发 bug"的真实来源。本书的混淆实验室里，`NOP 注入`
+可以直观地展示"结构变了、语义没变"，而虚假分支属于进阶练习。
 
 ## 6.4 数据保护机制
 
@@ -231,25 +262,72 @@ class CodeVerifier {
 
 ### 6.6.1 混淆器架构
 
+混淆器的本质是"一串可逆变换的串联"，每个变换吃进一份字节码、吐出另一份，钥匙（key）贯穿其中：
+
 ```javascript
+// 真实实现见 site/src/vm/obfuscate.ts，这里是把它的骨架抽出来
 class VMObfuscator {
-    constructor(config) {
-        this.config = config;
-        this.transformers = [];
-    }
+  constructor(seed, options) {
+    this.key = buildKey(seed, options);   // 操作码表 / 操作数密钥 / 常量密钥
+    this.steps = [];
+  }
 
-    addTransformer(transformer) {
-        this.transformers.push(transformer);
-    }
+  use(step) { this.steps.push(step); return this; }
 
-    process(code) {
-        return this.transformers.reduce(
-            (result, transformer) => transformer.transform(result),
-            code
-        );
-    }
+  /** 只做"编码"方向的全部变换 */
+  process(program) {
+    return this.steps.reduce((p, step) => step.forward(p, this.key), program);
+  }
+
+  /** 反向：解码器用同一把钥匙把指令流还原 */
+  restore(wire) {
+    return this.steps.reduceRight((p, step) => step.backward(p, this.key), wire);
+  }
 }
 ```
+
+本书实现的四个变换（每一项都可以单独关掉，便于对比效果）：
+
+| 变换 | 做了什么 | 代价 |
+| --- | --- | --- |
+| 操作码重映射 | 按种子置换整张操作码表 | 每条指令解码时多一次表查 |
+| 操作数加密 | 操作数 `a` 与 `key + i*17` 异或 | 每条指令多一次异或 |
+| 常量加密 | 字符串/数字哈希成 32 位整数，存进掩码池 | 每次取常量多一次解掩码 |
+| NOP 注入 | 在合法指令间插入空指令，并**重映射所有跳转目标** | 指令变多、偏移全变 |
+
+最后一项的关键不是"插入 NOP"，而是插入之后**跳转目标必须跟着挪**：
+混淆器在生成新指令流的同时维护一张 `旧下标 → 新下标` 的映射，把每条 `JUMP`/`JUMP_IF_FALSE`
+的 `addr` 操作数按新下标改写。漏掉这一步，一次跳转就会落到半条指令上。
+
+### 6.6.2 实测：混淆只改变形态，不改变语义
+
+这是可以验证的，不是口号。以一段计算斐波那契的源码为例（种子 1337、四层全开、NOP 密度 50%）：
+
+```javascript
+function fib(n) {
+  if (n < 2) return n;
+  return fib(n - 1) + fib(n - 2);
+}
+console.log(fib(6));
+```
+
+实测结果（`site/src/vm/animate.test.ts` 有对应的自动化断言，数字被测试锁住）：
+
+| 指标 | 原始 | 混淆后 |
+| --- | --- | --- |
+| 指令条数 | 34 | 52（其中 18 条是 NOP） |
+| 编码长度 | 204 字节（帧式） | 171 字节（扁平写盘布局） |
+| 字节熵 | 4.00 bit/byte | 4.65 bit/byte |
+| 执行步数 | 306 | 448 |
+| 输出 | `8` | `8` |
+| 还原后执行 | — | `8`（与原程序一致） |
+
+> 混淆后的"编码长度"反而变小了：这里比较的是两套不同布局——原始列是编码器产出的帧式字节，
+> 混淆列是"写盘用"的扁平布局（操作码 + 操作数个数 + 操作数），省略了帧长与类型位串。
+> 真正上线时需要统一成同一种布局才有可比性；这一点在 `site/src/vm/obfuscate.ts` 的注释里也有标注。
+
+字节熵上升、指令变长、步数变多，但**输出不变**——这就是"混淆"与"加密"的关键差别：
+加密的目标是让没有钥匙的人看不了，混淆的目标是让没有钥匙的人**读不懂**，而两者的钥匙都必须留在执行端。
 
 ### 6.6.2 混淆流程
 
@@ -271,26 +349,23 @@ class VMObfuscator {
 ### 6.6.3 配置与优化
 
 1. **混淆配置**
+
+配置项要和实现一一对上，否则只是文档幻觉。本书实现实际支持的开关如下：
+
 ```javascript
-const config = {
-    instruction: {
-        enableDynamicEncoding: true,
-        watermarkLevel: 'medium'
-    },
-    controlFlow: {
-        enableFakeJumps: true,
-        blockReorderingLevel: 'high'
-    },
-    data: {
-        stringEncryption: 'aes',
-        constantProtection: true
-    },
-    antiDebug: {
-        enableDevToolsCheck: true,
-        enableTimeCheck: true
-    }
+const options = {
+  remapOpcode: true,      // 操作码重映射
+  encryptOperands: true,  // 操作数异或加密
+  encryptPool: true,      // 常量加密
+  // NOP 注入是结构变换，另有参数：injectNops(program, density, seed)
 };
+const key = buildKey(/* seed */ 1337, options);
+const wire = encodeWithKey(program, key);   // 写给"外部"看的字节形态
 ```
+
+像 `watermarkLevel`、`stringEncryption: 'aes'` 这类工业级配置属于完整产品的范畴，本书没有实现，
+也不会在示例代码里假装实现了。想加，可以作为练习：在 `obfuscate.ts` 里新增一个变换，
+并为它写一个"还原后输出不变"的测试。
 
 2. **性能优化建议**
    - 选择性混淆

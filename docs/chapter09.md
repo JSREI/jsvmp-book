@@ -80,21 +80,28 @@ class VMInterpreter {
 ```
 
 3. **混淆保护系统**
-```javascript
-class ProtectionSystem {
-    constructor(config) {
-        this.transformer = new CodeTransformer();
-        this.obfuscator = new VMObfuscator(config);
-        this.runtime = this.buildRuntime(config);
-    }
 
-    protect(sourceCode, options) {
-        const transformed = this.transformer.transform(sourceCode, options);
-        const obfuscated = this.obfuscator.process(transformed);
-        return this.packWithRuntime(obfuscated);
-    }
+前面两段是"概念化的类图"；真正的流水线只有四步，而且是同一份代码在跑
+（`site/src/vm/` 的 `compile → buildKey → encodeWithKey → runSource`）：
+
+```javascript
+// 一个没有黑盒的"保护"入口：把四步串起来就是 protect()
+function protect(source, seed) {
+  const program = compile(source);                      // ① 解析 + 生成指令
+  const key = buildKey(seed, {                          // ② 生成这把 seed 对应的映射表
+    remapOpcode: true, encryptOperands: true, encryptPool: true,
+  });
+  const wire = encodeWithKey(program, key);             // ③ 把指令写成"看不清"的形态
+  return {
+    wire,                                               //    送给客户端的字节
+    runtime: () => runSource(program),                  //    内联进包里的解释器入口
+  };
 }
 ```
+
+注意 `runtime` 用的是**原 program** 而不是 `wire`：教材版把"加密"与"还原"放在同一侧演示，
+真实产品则需要一个持钥匙的轻量解码器先还原 `wire`，再交给解释器。
+这一层差异正是"混淆强度"的全部空间——钥匙怎么藏、解码怎么拆、什么时候解。
 
 ## 9.2 JSVMP技术的当前挑战
 
@@ -256,28 +263,25 @@ JSVMP技术在更多领域的应用潜力：
 
 JSVMP技术的商业化路径：
 
-1. **SaaS服务模式**
+1. **SaaS 服务模式**
+
+构建设计本身是确定性的，所以"保护"可以做成一次构建级服务：上传源码与规则，取回混淆后的字节包。
+真正的实现不需要真正调用某个商业端点——本书的四步流水线（编译 → 生成密钥 → 混淆编码 → 内联运行时）
+就是它的内核：
+
 ```javascript
-class JSVMPService {
-    constructor(apiKey) {
-        this.apiKey = apiKey;
-        this.endpoint = "https://api.jsvmp-protect.com/v1/protect";
-    }
-
-    async protect(code, options) {
-        const response = await fetch(this.endpoint, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${this.apiKey}`
-            },
-            body: JSON.stringify({ code, options })
-        });
-
-        return await response.json();
-    }
+// 服务端的一次"保护"调用（与 site/src/vm 同一条路径）
+function protectSource(source, seed) {
+  const program = compile(source);                 // 编译
+  const key = buildKey(seed, { remapOpcode: true, encryptOperands: true, encryptPool: true });
+  const wire = encodeWithKey(program, key);        // 混淆编码
+  return bundleForBrowser(wire, key, program);     // 把解码器与密钥一起打包
 }
 ```
+
+做 SaaS 时真正需要澄清的是**信任边界**：客户把源码上传给第三方，等于把最核心的资产交出去了。
+所以商业产品通常有两种交付形态——"构建期工具"（密钥留在客户自己手里）与"托管运行时"（密钥在服务端，
+客户只拿到一个签名过的运行时），两者的安全模型完全不同。
 
 2. **企业解决方案**
    - 定制化保护方案
@@ -328,4 +332,17 @@ JavaScript虚拟机保护技术作为代码保护领域的一种重要手段，�
 
 随着Web技术的不断发展和安全挑战的日益复杂，我们相信JSVMP技术也将迎来新的发展机遇。希望读者能够在实践中不断探索和创新，为JSVMP技术的发展做出自己的贡献。同时，也希望本书能为读者提供一个坚实的基础和清晰的思路，帮助读者在JavaScript代码保护领域取得成功。
 
-技术是不断发展的，安全是永无止境的。让我们共同努力，推动JSVMP技术的进步，为Web应用的安全保护贡献力量。 
+技术是不断发展的，安全是永无止境的。让我们共同努力，推动JSVMP技术的进步，为Web应用的安全保护贡献力量。
+
+### 读完这本书之后，最该带走的三件事
+
+1. **一条真实的流水线**——不是示意图。`site/src/vm/` 里的编译、编码、执行、混淆四段，
+   每段都有对应的测试；你可以在浏览器的 12 个实验里亲手改、亲手看。
+2. **一套判断力**——什么时候该用 VM（纯逻辑、能独立成函数、需要抬高成本），
+   什么时候不该（必须信任的、必须碰 DOM 的、热点路径）。
+3. **一种视角**——**保护是把代码从"可读"变成"可执行"，把理解成本从阅读转移给调试。**
+   这句话对 JSVMP 成立，对 WebAssembly 加固、对 Android 的 Dex 虚拟化也同样成立。
+
+如果你是带着"如何逆向"来读的：第 3–6 章同样是逆向者的地图——
+操作码表、编码格式、调用约定、混淆变换，四项都对齐之后，剩下的只是时间与耐心。
+这本教材两边都讲，因为**攻与防共用同一套知识**，只是目的相反。 

@@ -17,7 +17,7 @@ const DEFAULT_ARGS: Record<string, number[]> = {
   LOAD_VAR: [5, 2],
   STORE_VAR: [2, 5],
   ADD: [3, 1, 2],
-  JIF_FALSE: [4, 19],
+  JUMP_IF_FALSE: [4, 19],
   CALL: [7, 3, 2],
   NEW_ARRAY: [6, 3],
   SET_PROP: [1, 2, 3],

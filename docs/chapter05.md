@@ -18,7 +18,7 @@
 6. **指令指针(Instruction Pointer, IP)**：指向当前正在执行的指令
 7. **原生函数桥接器(Native Bridge)**：连接VM与JavaScript原生函数
 
-![虚拟机架构图](../code/chapter05/docs/vm_architecture.png)
+![虚拟机架构图：字节码经解码器进入 VM 核心，再下落回宿主环境](../site/public/vm-architecture.svg)
 
 ### 5.1.2 运行时数据结构
 
@@ -602,8 +602,11 @@ case 0x50: // DEF_FUNC
     const funcName = operands[1];
     const paramCount = operands[2];
     const bodyIp = operands[3];
+    // 新增：参数名。没有它，"参数按什么名字绑定"只能靠引擎猜（见下方 CALL 的注释）
+    const paramNames = String(operands[4] ?? '').split(',').filter(Boolean);
     
-    const func = new VMFunction(funcName, paramCount, bodyIp);
+    // 捕获当前环境：这一行是闭包语义的全部来源
+    const func = new VMFunction(funcName, paramCount, bodyIp, this.currentEnv, paramNames);
     this.registers[resultReg] = new VMValue('function', func);
     this.ip++;
   }
@@ -634,27 +637,28 @@ case 0x33: // CALL
         this.ip++;
       } else {
         // VM函数
-        // 保存当前执行上下文
+        // 保存当前执行上下文。
+        // registers 必须一起保存：函数体里的 R0..Rn 是"这一帧"的临时值，
+        // 若和调用者共用同一个寄存器数组，被调用者的中间结果会覆盖调用者尚未用完的值。
+        // 经典症状：n * factorial(n-1) 被算成 2^n。
         this.callStack.push({
-          ip: this.ip + 1,              // 返回地址
-          env: this.currentEnv,         // 当前环境
-          resultReg: resultReg          // 结果寄存器
+          ip: this.ip + 1,
+          env: this.currentEnv,
+          resultReg: resultReg,
+          registers: this.registers,
         });
+        this.registers = [];              // 新帧使用干净的寄存器堆
         
-        // 创建新的函数执行环境
-        const functionEnv = new Environment(
-          func.capturedEnv || this.globalEnv
-        );
+        // 创建新的函数执行环境，父链指向"创建该函数时捕获的环境"
+        const functionEnv = new Environment(func.capturedEnv || this.globalEnv);
         
-        // 绑定参数
+        // 按名绑定参数（名字来自 DEF_FUNC 的参数名列表）
+        const names = func.paramNames ?? [];
         for (let i = 0; i < Math.min(func.paramCount, args.length); i++) {
-          functionEnv.define(`${i}`, args[i]);
+          functionEnv.define(names[i] ?? `arg${i}`, args[i]);
         }
         
-        // 切换到函数执行环境
         this.currentEnv = functionEnv;
-        
-        // 跳转到函数体
         this.ip = func.instructionPointer;
       }
     } else {
@@ -666,28 +670,20 @@ case 0x33: // CALL
 // 函数返回指令
 case 0x34: // RETURN
   {
-    let returnValue;
-    
-    if (operands.length > 0) {
-      // 有返回值
-      const hasReturnValue = this.readByte() === 1;
-      if (hasReturnValue) {
-        const valueReg = this.readByte();
-        returnValue = this.registers[valueReg];
-      } else {
-        returnValue = new VMValue('undefined', undefined);
-      }
-    } else {
-      returnValue = new VMValue('undefined', undefined);
+    // 第一个操作数是标志位：1 = 后面跟返回值寄存器，0 = 返回 undefined。
+    // 注意它已经在解码阶段读进 operands 了，这里不能再去字节流里 readByte()——
+    // 那是"解码器已经把流推进过了"的经典双读 bug。
+    let returnValue = new VMValue('undefined', undefined);
+    if (operands[0] === 1) {
+      returnValue = this.registers[operands[1]];
     }
     
     if (this.callStack.length > 0) {
-      // 恢复调用上下文
       const callContext = this.callStack.pop();
       this.ip = callContext.ip;
       this.currentEnv = callContext.env;
+      this.registers = callContext.registers;   // 还原调用者的寄存器堆
       
-      // 设置返回值
       this.registers[callContext.resultReg] = returnValue;
     } else {
       // 主程序返回，结束执行
@@ -697,7 +693,36 @@ case 0x34: // RETURN
   break;
 ```
 
-### 5.3.5 对象和数组操作
+### 5.3.5 三个"看起来对、跑起来错"的实现细节
+
+上面这段 CALL/RETURN 里藏着三个坑，它们都有相同的特点：**单测如果只测"
+返回值对不对"，很容易漏掉；一旦测递归，就立刻现形**。
+
+1. **参数按名绑定，而不是按位置猜。**
+   早期实现用 `['x','y','z']` 硬编码绑定参数，于是 `function f(n)` 的 `n` 被绑到 `x`，
+   函数体里 `LOAD_VAR n` 永远是 `undefined`——表现是递归深度无限增长。
+   修法是把参数名写进 `DEF_FUNC` 的字节码里，调用时按名字 `define`。
+
+2. **寄存器是"每帧一份"，不是全局一份。**
+   函数体里的 `R0..Rn` 只服务这一帧的临时值。若调用者和被调用者共用一个寄存器数组，
+   被调用者的 `LOAD_VAR R4` 会覆盖调用者的 `R4`，
+   最终 `n * factorial(n-1)` 会被算成 `2^n`（每个栈帧都乘同一个数）。
+
+3. **`RETURN` 的标志位在操作数里，不在字节流里。**
+   解码器已经把"有没有返回值"读进 `operands[0]`，
+   执行时若再去 `readByte()`，读到的是下一条指令的操作码——
+   主程序看起来还能跑，函数一多就错乱。
+
+`code/chapter04` 的编译器与 `code/chapter05` 的解释器都已按这三条修正，
+`code/chapter05/test_bytecode/factorial.jsvmp` 是专门守住它们的回归样本。
+
+站点版 `site/src/vm/` 是**另一套**实现：它的寄存器与栈帧、参数绑定在
+`site/src/vm/vm.ts` 的 `Env`/`makeFrame` 里，`RETURN` 直接取寄存器
+（`site/src/vm/isa.ts` 的签名只有 `reg src` 一个操作数，没有标志位）。
+所以上面这三条讲的是 `code/` 版与本章代码的写法；把它当作"通用陷阱清单"去读站点代码，
+比逐行对照更正更有意义。
+
+### 5.3.6 对象和数组操作
 
 ```javascript
 // 创建对象
@@ -814,7 +839,7 @@ case 0x45: // SET_ELEMENT
   break;
 ```
 
-### 5.3.6 作用域管理
+### 5.3.7 作用域管理
 
 ```javascript
 // 进入作用域
@@ -858,10 +883,10 @@ case 0x51: // CREATE_CLOSURE
       closureEnv.define(varName, value);
     }
     
-    // 待补充：这里需要有一个函数对象
+    // 函数对象来自上一条 DEF_FUNC 指令的产物（它已经事先捕获了当时的当前环境）
     const funcObj = this.registers[resultReg].value;
     
-    // 创建闭包函数
+    // 派生闭包：只替换父环境，函数本体（参数、起始地址、局部变量表）原样继承
     const closure = VMFunction.createClosure(funcObj, closureEnv);
     this.registers[resultReg] = new VMValue('function', closure);
     
@@ -869,6 +894,11 @@ case 0x51: // CREATE_CLOSURE
   }
   break;
 ```
+
+注意 `closureEnv` 的父环境是 `this.currentEnv`（执行 `CREATE_CLOSURE` 那一刻的环境），
+**不是**声明函数时的环境。两者在"函数被定义在块里、又在块外被调用"时会出现差异——
+`let` 的块级作用域让前者的行为符合直觉，`var` 则不会。本书第 2 章的"AST 改写沙盒"里的
+作用域舞台就是为了把这条差异画出来。
 
 ## 5.4 异常处理实现
 
@@ -1012,11 +1042,34 @@ exposeFunction(name, vmFunc) {
 
 ## 5.6 完整的虚拟机实现
 
-结合以上所有组件，一个完整的JSVMP虚拟机实现如下：
+把前面各节拼起来，一台可用的虚拟机至少要有五个部分：
+
+| 部分 | 职责 | 本书实现（`site/src/vm/vm.ts`） |
+| --- | --- | --- |
+| 取指 / 译码 | `pc` 指向当前指令，按定义取操作数 | `step()` 取 `program.code[pc]`，`pc++` |
+| 执行 | 按操作码分派到具体语义 | `switch (instr.name)` 分支 |
+| 帧管理 | 调用时压栈，返回时把结果写回调用者的目标寄存器 | `makeFrame()` / `frames.pop()` / `dstReg` |
+| 环境链 | 变量查找沿 `parent` 向外 | `Env { vars, parent }` + `lookup / assign` |
+| 控制台桥接 | `console.log` 等内置对象映射到宿主 | `VMHost.console.log` → `output` 数组 |
+
+一段能自检的"最小可运行"示例（可以直接复制进浏览器的控制台，配合 `site/` 的模块一起跑）：
 
 ```javascript
-// 代码略，完整代码见 code/chapter05 目录
+import { compile } from './vm/compiler';
+import { VM } from './vm/vm';
+
+const program = compile('let a = 1; let b = a + 2; console.log(b);');
+const vm = new VM(program);
+
+// 逐条执行，直到停机；每步之后都可以读 snapshot() 检查状态
+while (!vm.isHalted()) {
+  const r = vm.step();              // r.state: pc / regs / frames / vars / output …
+  console.log(r.narrative);         // 这一条指令做了什么，已翻译成一句人话
+}
 ```
+
+`code/chapter05/` 里另有一份 Node 版本的完整实现（含测试字节码与运行示例），
+接口与上面这份一致：`compile → VM.step → snapshot`。
 
 ## 5.7 性能优化考虑
 
@@ -1030,9 +1083,36 @@ exposeFunction(name, vmFunc) {
 
 ## 5.8 项目实践：实现一个简单的虚拟机解释器
 
-本节我们将实现一个简单的虚拟机解释器，可以执行第4章中生成的VM指令：
+本节我们将实现一个简单的虚拟机解释器，可以执行第 4 章中生成的 VM 指令。
 
-[完整代码见 `code/chapter05` 目录]
+`code/chapter05/` 里是 Node 版本的完整实现，模块划分如下：
+
+```
+code/chapter05/
+├── src/
+│   ├── vmValue.js        # 装箱值（对应 5.1.2 的值表示）
+│   ├── environment.js    # 作用域链（对应 5.1.2 的环境记录）
+│   ├── vmFunction.js     # 函数对象与闭包
+│   ├── decoder.js        # 5.2 的指令解码器
+│   ├── assembler.js      # 与 decoder 对称的汇编器，测试里用于构造字节码
+│   └── vm.js             # 5.3 的虚拟机核心（取指、执行、调用栈）
+├── examples/             # 可运行的示例：基本运算、对象、递归、编译+执行
+└── test_bytecode/        # 测试用字节码
+```
+
+跑一遍完整流程（编译 `examples/factorial.js` 的等价源码 → 写字节码 → 解码执行）：
+
+```bash
+cd code/chapter05
+npm install
+node examples/compile-and-run.js    # 编译并立即执行
+node examples/factorial.js          # 执行现成的字节码
+npm test                            # 指令解码 / 执行语义测试
+```
+
+浏览器里的同一台虚拟机就是本章嵌入的"虚拟机单步调试器"和"三维虚拟机"：
+`site/src/vm/vm.ts` 与 `code/chapter05/src/vm.js` 都遵循"寄存器 + 实参栈 + 环境链 + 调用栈"这套结构，
+差异只在调用约定（书里的内联实参 vs 站点的实参栈）。
 
 ## 5.9 总结
 

@@ -8,6 +8,14 @@ class InstructionGenerator {
     this.labels = new Map();        // 标签名 -> 指令索引
     this.labelPlaceholders = [];    // 需要回填的标签引用
     this.registerCount = 0;         // 用来分配寄存器
+    this.labelSeq = 0;              // 自动标签序号
+  }
+
+  /**
+   * 生成一个不重名的标签（函数表达式等没有自然名字的块用它）
+   */
+  uniqueLabel(prefix = 'L') {
+    return `${prefix}_auto_${this.labelSeq++}`;
   }
   
   /**

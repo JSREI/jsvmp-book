@@ -147,9 +147,11 @@ class ASTCompiler {
       // return语句
       if (statement.argument) {
         const valueReg = this.generateExpression(statement.argument);
-        generator.emit(0x34, valueReg); // RETURN with value
+        generator.emit(0x34, 1, valueReg); // RETURN 1, reg：有返回值
       } else {
-        generator.emit(0x34); // RETURN without value (undefined)
+        const undefinedReg = generator.allocateRegister();
+        generator.emit(0x01, undefinedReg, undefined); // LOAD_CONST undefined
+        generator.emit(0x34, 0); // RETURN 0：无返回值
       }
     }
     else if (t.isVariableDeclaration(statement)) {
@@ -354,7 +356,7 @@ class ASTCompiler {
       // 默认返回 undefined（如果没有明确的 return 语句）
       const undefinedReg = generator.allocateRegister();
       generator.emit(0x01, undefinedReg, undefined); // LOAD_CONST undefined
-      generator.emit(0x34, undefinedReg); // RETURN
+      generator.emit(0x34, 1, undefinedReg); // RETURN 1, reg
       
       // 退出函数作用域
       generator.emit(0x53); // EXIT_SCOPE
@@ -362,9 +364,12 @@ class ASTCompiler {
       // 函数结束标签
       generator.defineLabel(endLabel);
       
-      // 创建函数对象并保存到变量
+      // 创建函数对象并保存到变量。
+      // 函数体入口先用 0 占位，再用 referenceLabel 回填成真实指令下标——
+      // 直接传标签字符串会让写进字节码的是一个"不是数字的地址"。
       const funcReg = generator.allocateRegister();
-      generator.emit(0x50, funcReg, funcName, params.length, funcLabel); // DEF_FUNC
+      const defInstr = generator.emit(0x50, funcReg, funcName, params.length, 0, params.join(',')); // DEF_FUNC
+      generator.referenceLabel(funcLabel, defInstr, 3);
       generator.emit(0x03, funcName, funcReg); // STORE_VAR
     }
   }
@@ -437,6 +442,73 @@ class ASTCompiler {
       generator.emit(0x02, resultReg, expression.name); // LOAD_VAR
       return resultReg;
     } 
+    else if (t.isFunctionExpression(expression) || t.isArrowFunctionExpression(expression)) {
+      // 函数表达式 / 箭头函数：与函数声明同一机制（内联代码段 + DEF_FUNC 捕获当前环境）。
+      // 早期版本只编译 FunctionDeclaration，`return function(){}` 会被当成"未定义表达式"，
+      // 于是闭包示例里 counter() 调用的其实是 undefined。
+      const body = expression.body;
+      const isBlock = t.isBlockStatement(body);
+      const params = expression.params.map(p => {
+        if (!t.isIdentifier(p)) throw new Error('暂不支持的参数形式：解构 / 默认值');
+        return p.name;
+      });
+      const name = expression.id?.name ?? '<anonymous>';
+      const label = generator.uniqueLabel('func');
+      const endLabel = generator.uniqueLabel('func_end');
+
+      const skipInstr = generator.emit(0x30, 0); // JUMP 跳过函数体
+      generator.referenceLabel(endLabel, skipInstr, 0);
+      generator.defineLabel(label);
+
+      // 函数体在独立作用域里编译：先 ENTER_SCOPE，再生成语句
+      generator.emit(0x52);
+      if (isBlock) {
+        body.body.forEach(stmt => this.generateStatement(stmt));
+      } else {
+        const r = this.generateExpression(body);
+        generator.emit(0x34, 1, r);
+      }
+      const undefReg = generator.allocateRegister();
+      generator.emit(0x01, undefReg, undefined);
+      generator.emit(0x34, 1, undefReg);
+      generator.emit(0x53);
+      generator.defineLabel(endLabel);
+
+      const funcReg = generator.allocateRegister();
+      const defInstr = generator.emit(0x50, funcReg, name, params.length, 0, params.join(','));
+      generator.referenceLabel(label, defInstr, 3);
+      return funcReg;
+    }
+    else if (t.isTemplateLiteral(expression)) {
+      // 模板字符串 `a${x}b`：编译成"若干 LOAD_CONST + ADD 串接"。
+      // 早期版本漏了这一支，模板字符串参数会被静默当成 undefined 传给 CALL。
+      const parts = [];
+      const quasis = expression.quasis.map(q => q.value.cooked ?? q.value.raw);
+      for (let i = 0; i < quasis.length; i++) {
+        if (quasis[i]) parts.push(() => {
+          const r = generator.allocateRegister();
+          generator.emit(0x01, r, quasis[i]);
+          return r;
+        });
+        if (expression.expressions[i]) {
+          const node = expression.expressions[i];
+          parts.push(() => this.generateExpression(node));
+        }
+      }
+      if (!parts.length) {
+        const r = generator.allocateRegister();
+        generator.emit(0x01, r, '');
+        return r;
+      }
+      let acc = parts[0]();
+      for (let i = 1; i < parts.length; i++) {
+        const rhs = parts[i]();
+        const dst = generator.allocateRegister();
+        generator.emit(0x10, dst, acc, rhs); // ADD（字符串拼接由 VM 的 ADD 处理）
+        acc = dst;
+      }
+      return acc;
+    }
     else if (t.isLiteral(expression)) {
       // 字面量
       const resultReg = generator.allocateRegister();
@@ -657,7 +729,7 @@ class ASTCompiler {
       argRegs.push(argReg);
     });
     
-    // 调用函数
+    // 调用函数（约定见 code/shared/bytecode-format.js：CALL dst, fn, argc, …argRegs）
     const resultReg = generator.allocateRegister();
     generator.emit(0x33, resultReg, calleeReg, argRegs.length, ...argRegs); // CALL
     

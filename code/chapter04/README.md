@@ -14,6 +14,14 @@
 - 支持对象和数组操作
 - 将生成的指令序列序列化为二进制格式
 
+## 与第 5 章共用同一份字节码格式
+
+指令的编码布局由 `code/shared/bytecode-format.js` 唯一定义：第 4 章的 `InstructionEncoder`
+与第 5 章的 `VMDecoder` 都从它派生。两章之间的契约由
+`node code/shared/format.test.js` 覆盖（编码 → 解码 → 再编码必须逐字节一致）。
+
+改格式时只改 `shared/bytecode-format.js` 的 `SIGNATURES` 表，再跑一次那个测试即可。
+
 ## 安装
 
 ```bash
@@ -92,31 +100,42 @@ let result = add(5, 3);
 console.log("Result:", result);
 ```
 
-编译后将生成类似下面的指令序列：
+编译后（`node src/index.js` 的真实输出，此处省略了重复的空格）生成如下指令序列：
 
 ```
-0: JUMP 5
-1: ENTER_SCOPE
+0: JUMP 9                       # 跳过函数体
+1: ENTER_SCOPE                  # 函数体开始
 2: LOAD_VAR 0, "a"
 3: LOAD_VAR 1, "b"
 4: ADD 2, 0, 1
-5: RETURN 2
-6: EXIT_SCOPE
-7: DEF_FUNC 0, "add", 2, 1
-8: STORE_VAR "add", 0
-9: LOAD_CONST 1, 5
-10: LOAD_CONST 2, 3
-11: LOAD_VAR 3, "add"
-12: CALL 4, 3, 2, 1, 2
-13: STORE_VAR "result", 4
-14: LOAD_VAR 5, "console"
-15: LOAD_CONST 6, "log"
-16: GET_PROP 7, 5, 6
-17: LOAD_CONST 8, "Result:"
-18: LOAD_VAR 9, "result"
-19: CALL 10, 7, 2, 8, 9
-20: END
+5: RETURN 1, 2                  # 返回 R2
+6: LOAD_CONST 3, undefined      # 默认返回 undefined
+7: RETURN 1, 3
+8: EXIT_SCOPE
+9: DEF_FUNC 4, "add", 2, 1, "a,b"   # src, 名字, 参数个数, 函数体入口, 参数名
+10: STORE_VAR "add", 4
+11: LOAD_VAR 5, "add"
+12: LOAD_CONST 6, 5
+13: LOAD_CONST 7, 3
+14: CALL 8, 5, 2, 6, 7          # dst, fn, argc, 实参寄存器…
+15: STORE_VAR "result", 8
+16: LOAD_VAR 9, "console"
+17: LOAD_CONST 10, "log"
+18: GET_PROP 11, 9, 10
+19: LOAD_CONST 12, "Result:"
+20: LOAD_VAR 13, "result"
+21: CALL 14, 11, 2, 12, 13
+22: END
 ```
+
+三个值得注意的细节：
+
+- `RETURN` 的第一个操作数是标志位（1 = 后面跟返回值寄存器，0 = 返回 undefined），
+  这样"有无返回值"不需要靠猜。
+- `DEF_FUNC` 带着参数名列表（`"a,b"`）：虚拟机在调用时按名字绑定参数，
+  而不是用 `['x','y','z']` 之类的硬编码顺序。没有它，`function f(n)` 的参数会被绑到 `x`。
+- `CALL` 的实参寄存器跟在 `argc` 之后（书中的约定），与站点 `ARG` 实参栈的写法不同，
+  但指令长度是确定的，便于编码与反汇编。
 
 ## 下一步开发
 

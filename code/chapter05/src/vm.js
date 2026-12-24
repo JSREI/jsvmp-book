@@ -269,6 +269,22 @@ class VM {
           this.executeLe(operands);
           break;
           
+        case 0x21: // NE
+          this.executeNe(operands);
+          break;
+          
+        case 0x25: // GE
+          this.executeGe(operands);
+          break;
+          
+        case 0x27: // STRICT_NE
+          this.executeStrictNe(operands);
+          break;
+          
+        case 0x45: // SET_ELEMENT
+          this.executeSetProp(operands);
+          break;
+          
         case 0x30: // JUMP
           this.executeJump(operands);
           break;
@@ -727,6 +743,28 @@ class VM {
    * 执行GT指令（大于运算）
    * @param {Array} operands - 操作数数组
    */
+  executeNe(operands) {
+    const left = this.registers[operands[1]];
+    const right = this.registers[operands[2]];
+    const eq = left.toNumber() === right.toNumber();
+    this.registers[operands[0]] = VMValue.boolean(!eq);
+    this.ip++;
+  }
+
+  executeGe(operands) {
+    const left = this.registers[operands[1]];
+    const right = this.registers[operands[2]];
+    this.registers[operands[0]] = VMValue.boolean(left.toNumber() >= right.toNumber());
+    this.ip++;
+  }
+
+  executeStrictNe(operands) {
+    const left = this.registers[operands[1]];
+    const right = this.registers[operands[2]];
+    this.registers[operands[0]] = VMValue.boolean(left.type !== right.type || left.value !== right.value);
+    this.ip++;
+  }
+
   executeGt(operands) {
     const VMValue = require('./vmValue');
     const resultReg = operands[0];
@@ -847,21 +885,29 @@ class VM {
       const func = funcValue.value;
       
       // 保存当前执行上下文
+      // registers 也要随帧保存：参数个数与递归深度不同，函数体里的 R0..Rn 用于自己的临时值，
+      // 若与调用者共用同一数组，被调用者的 LOAD_VAR 会把调用者"还没用完"的寄存器覆盖掉
+      // （典型症状：n * factorial(n-1) 算成 2^n）。
       this.callStack.push({
         ip: this.ip + 1,              // 返回地址
         env: this.currentEnv,         // 当前环境
-        resultReg: resultReg          // 结果寄存器
+        resultReg: resultReg,         // 结果寄存器
+        registers: this.registers     // 调用者的寄存器堆
       });
+      this.registers = [];            // 被调用者使用干净的寄存器堆
       
       // 创建新的函数执行环境
       const functionEnv = new Environment(
         func.capturedEnv || this.globalEnv
       );
       
-      // 绑定参数
-      const paramNames = ['x', 'y', 'z', 'a', 'b', 'c']; // 常用参数名
+      // 绑定参数：参数名随 DEF_FUNC 一起写在字节码里（func.paramNames），
+      // 不再用 ['x','y','z'] 的硬编码猜测——那会把 function f(n) 的参数绑到 x 上，函数体读 n 恒为 undefined。
+      const names = (func.paramNames && func.paramNames.length)
+        ? func.paramNames
+        : Array.from({ length: func.paramCount }, (_, i) => `arg${i}`);
       for (let i = 0; i < Math.min(func.paramCount, args.length); i++) {
-        functionEnv.define(paramNames[i] || `arg${i}`, args[i]);
+        functionEnv.define(names[i] || `arg${i}`, args[i]);
       }
       
       // 切换到函数执行环境
@@ -882,10 +928,12 @@ class VM {
   executeReturn(operands) {
     const VMValue = require('./vmValue');
     
-    // 获取返回值
+    // 约定（见 code/shared/bytecode-format.js）：RETURN 的第一个操作数是标志位，
+    // 1 表示后面跟一个返回值寄存器，0 表示返回 undefined。
     let returnValue = VMValue.undefined();
-    if (operands.length > 0) {
-      const valueReg = operands[0];
+    const hasValue = operands.length > 0 && operands[0] === 1;
+    if (hasValue) {
+      const valueReg = operands[1];
       returnValue = this.registers[valueReg];
     }
     
@@ -899,6 +947,7 @@ class VM {
     const context = this.callStack.pop();
     this.ip = context.ip;
     this.currentEnv = context.env;
+    this.registers = context.registers || this.registers; // 还原调用者的寄存器堆
     
     // 将返回值存储到调用者的结果寄存器中
     this.registers[context.resultReg] = returnValue;
@@ -981,44 +1030,25 @@ class VM {
   executeDefFunc(operands) {
     const VMValue = require('./vmValue');
     const VMFunction = require('./vmFunction');
-    
+
     const resultReg = operands[0];
     const funcName = operands[1];
     const paramCount = operands[2];
-    const bodyLabel = operands[3];
-    
-    // 对于编译器生成的标签，使用数字索引
-    let bodyIp;
-    if (typeof bodyLabel === 'number' || !isNaN(parseInt(bodyLabel))) {
-      bodyIp = parseInt(bodyLabel);
-    } else if (bodyLabel.startsWith('func_')) {
-      // 对于函数标签，尝试找到对应的指令位置
-      // 这里我们假设标签格式为 func_name_position
-      const parts = bodyLabel.split('_');
-      if (parts.length >= 3) {
-        const position = parseInt(parts[parts.length - 1]);
-        if (!isNaN(position)) {
-          // 查找对应位置附近的ENTER_SCOPE指令
-          for (let i = 0; i < this.instructions.length; i++) {
-            if (this.instructions[i].opcode === 0x52) { // ENTER_SCOPE
-              bodyIp = i;
-              break;
-            }
-          }
-        }
-      }
+    // 第 4 个操作数是"函数体入口指令下标"，由编译器在回填标签时写成数字。
+    // 早期版本对数字也会去猜 ENTER_SCOPE 的位置，结果把入口定到第 1 条指令——
+    // 函数一跳进去就落到全局代码的 ENTER_SCOPE，再 RETURN 回来，形成死循环。
+    const bodyIp = typeof operands[3] === 'number' ? operands[3] : parseInt(operands[3], 10);
+    if (!Number.isInteger(bodyIp) || bodyIp < 0 || bodyIp >= this.instructions.length) {
+      throw new Error(`DEF_FUNC ${funcName}：函数体入口 ${operands[3]} 无效`);
     }
-    
-    if (bodyIp === undefined) {
-      // 如果找不到函数体位置，使用下一条指令
-      bodyIp = this.ip + 1;
-    }
-    
-    const func = new VMFunction(funcName, paramCount, bodyIp);
+
+    // 捕获当前环境，供调用时作为新环境的父链（闭包语义）
+    const paramNames = String(operands[4] ?? '').split(',').filter(Boolean);
+    const func = new VMFunction(funcName, paramCount, bodyIp, this.currentEnv, paramNames);
     this.registers[resultReg] = new VMValue('function', func);
     this.ip++;
   }
-  
+
   /**
    * 执行ENTER_SCOPE指令
    */

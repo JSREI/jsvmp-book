@@ -221,7 +221,7 @@ export class Compiler {
         const test = this.expr(node.test);
         const elseLabel = this.newLabel('else');
         const endLabel = this.newLabel('endif');
-        this.jumpTo('JIF_FALSE', node.alternate ? elseLabel : endLabel, test); 
+        this.jumpTo('JUMP_IF_FALSE', node.alternate ? elseLabel : endLabel, test); 
         this.statement(node.consequent);
         if (node.alternate) {
           this.jumpTo('JUMP', endLabel);
@@ -237,7 +237,7 @@ export class Compiler {
         const endLabel = this.newLabel('endwhile');
         this.defineLabel(testLabel);
         const test = this.expr(node.test);
-        this.jumpTo('JIF_FALSE', endLabel, test); 
+        this.jumpTo('JUMP_IF_FALSE', endLabel, test); 
         this.loopStack.push({ breakLabel: endLabel, continueLabel: testLabel });
         this.statement(node.body);
         this.loopStack.pop();
@@ -259,7 +259,7 @@ export class Compiler {
         this.defineLabel(testLabel);
         if (node.test) {
           const test = this.expr(node.test);
-          this.jumpTo('JIF_FALSE', endLabel, test); 
+          this.jumpTo('JUMP_IF_FALSE', endLabel, test); 
         }
         this.loopStack.push({ breakLabel: endLabel, continueLabel: updateLabel });
         this.statement(node.body);
@@ -394,7 +394,7 @@ export class Compiler {
         // 短路：结果寄存器先放左值，需再求值时覆盖
         const a = this.expr(node.left);
         const endLabel = this.newLabel('logic');
-        const keep = node.operator === '&&' ? 'JIF_FALSE' : 'JIF_TRUE';
+        const keep = node.operator === '&&' ? 'JUMP_IF_FALSE' : 'JUMP_IF_TRUE';
         const aCopy = this.regs.alloc();
         this.emit('MOVE', aCopy, a);
         this.jumpTo(keep, endLabel, a);
@@ -481,7 +481,7 @@ export class Compiler {
         const altLabel = this.newLabel('alt');
         const endLabel = this.newLabel('cond');
         const out = this.regs.alloc();
-        this.jumpTo('JIF_FALSE', altLabel, test); 
+        this.jumpTo('JUMP_IF_FALSE', altLabel, test); 
         const a = this.expr(node.consequent);
         this.emit('MOVE', out, a);
         this.jumpTo('JUMP', endLabel); 

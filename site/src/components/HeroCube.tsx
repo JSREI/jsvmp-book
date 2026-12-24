@@ -17,8 +17,19 @@ export function HeroCube() {
     if (!host) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    // 无 WebGL（无 GPU 的服务器 / 禁用硬件加速的浏览器）时退回 D3 驱动的 SVG 线框晶格，
+    // 避免 WebGLRenderer 构造抛错把整个 React 树打断。
+    let renderer: THREE.WebGLRenderer | null = null;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    } catch {
+      renderer = null;
+    }
+    if (!renderer) return HeroLatticeFallback(host, reduced);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
     camera.position.set(0, 0, 22);
@@ -164,4 +175,102 @@ export function HeroCube() {
   }, []);
 
   return <div className="hero-cube" ref={hostRef} aria-hidden />;
+}
+
+/**
+ * 纯 SVG 版晶格：与 three.js 版同一套几何与运动学，用透视投影手算成 2D。
+ * 浏览器禁用硬件加速、或服务器端截图环境没有 WebGL 时，首页仍有活体视觉而非空白。
+ */
+function HeroLatticeFallback(host: HTMLElement, reduced: boolean): () => void {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('height', '100%');
+  svg.style.display = 'block';
+  host.appendChild(svg);
+
+  const PAD = ((SIZE - 1) / 2) * SPACING;
+  const points: Array<{ x: number; y: number; z: number; phase: number; speed: number; accent: number }> = [];
+  for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < SIZE; y++) {
+      for (let z = 0; z < SIZE; z++) {
+        const px = (x - (SIZE - 1) / 2) * SPACING;
+        const py = (y - (SIZE - 1) / 2) * SPACING;
+        const pz = (z - (SIZE - 1) / 2) * SPACING;
+        const maxAxis = Math.max(Math.abs(px), Math.abs(py), Math.abs(pz));
+        if (maxAxis <= PAD - 0.6 && (x * 31 + y * 17 + z * 7) % 11 !== 0) continue;
+        points.push({ x: px, y: py, z: pz, phase: Math.random() * Math.PI * 2, speed: 0.6 + Math.random() * 1.2, accent: Math.random() });
+      }
+    }
+  }
+
+  const ACCENTS = ['#46e0d0', '#ff6fb5', '#a78bfa'];
+  const cells = points.map((p) => {
+    const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('width', '3.2');
+    r.setAttribute('height', '3.2');
+    r.setAttribute('rx', '1');
+    r.setAttribute('fill', '#123245');
+    const el = document.createElementNS(NS, 'g');
+    el.appendChild(r);
+    svg.appendChild(el);
+    return { el, r, p };
+  });
+
+  const size = () => ({ w: host.clientWidth || 640, h: host.clientHeight || 440 });
+  let dim = size();
+  const ro = new ResizeObserver(() => { dim = size(); });
+  ro.observe(host);
+
+  let onScreen = true;
+  const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; });
+  io.observe(host);
+
+  const t0 = performance.now();
+  let raf = 0;
+  const tick = () => {
+    raf = requestAnimationFrame(tick);
+    if (!onScreen) return;
+    const t = reduced ? 0 : (performance.now() - t0) / 1000;
+    const { w, h } = dim;
+    const cx = w / 2;
+    const cy = h / 2;
+    const CAM = 20; // 视点距离（世界单位）
+    const FOCAL = Math.min(w, h) * 0.62; // 把整座晶格铺到画面约 2/3
+    const ry = t * 0.16;
+    const rx = Math.sin(t * 0.22) * 0.18 + 0.2;
+    const bandZ = Math.sin(t * 0.55) * 7.2;
+
+    for (const c of cells) {
+      const p = c.p;
+      // 绕 Y 再绕 X 旋转（与 three.js 版一致）
+      const x1 = p.x * Math.cos(ry) + p.z * Math.sin(ry);
+      const z1 = -p.x * Math.sin(ry) + p.z * Math.cos(ry);
+      const y2 = p.y * Math.cos(rx) - z1 * Math.sin(rx);
+      const z2 = p.y * Math.sin(rx) + z1 * Math.cos(rx);
+      const depth = CAM + z2;
+      const sx = cx + (x1 * FOCAL) / depth;
+      const sy = cy + (y2 * FOCAL) / depth;
+      const wave = Math.sin(t * p.speed + p.phase) * 0.5 + 0.5;
+      const nearBand = Math.exp(-Math.pow(z2 - bandZ, 2) / 2.4);
+      const s = 0.62 + 0.38 * wave * (0.5 + nearBand);
+      const edge = (0.34 * FOCAL) / depth * s; // 立方体在屏幕上的边长
+      const alpha = Math.min(1, 0.16 + Math.max(nearBand * 0.9, wave * wave * 0.3) * 0.9);
+      const color = ACCENTS[p.accent > 0.72 ? 0 : p.accent > 0.46 ? 1 : 2];
+      c.el.setAttribute('transform', `translate(${sx.toFixed(2)},${sy.toFixed(2)})`);
+      c.r.setAttribute('width', edge.toFixed(2));
+      c.r.setAttribute('height', edge.toFixed(2));
+      c.r.setAttribute('rx', (edge * 0.22).toFixed(2));
+      c.r.setAttribute('fill', color);
+      c.r.setAttribute('opacity', alpha.toFixed(3));
+    }
+  };
+  tick();
+
+  return () => {
+    cancelAnimationFrame(raf);
+    ro.disconnect();
+    io.disconnect();
+    svg.remove();
+  };
 }

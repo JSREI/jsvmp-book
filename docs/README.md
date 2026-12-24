@@ -65,33 +65,28 @@
 
 ## 代码仓库结构
 
-本书配套代码按章节组织，每章包含完整的示例代码：
+本书配套代码分两处：
 
 ```
+site/                    # 交互式教材站点（TypeScript + React + Vite，部署于 GitHub Pages）
+  ├── src/vm/            # 与书中第 3–6 章对应的参考实现
+  │   ├── isa.ts         # 指令集（操作码、操作数、分类），与第 3 章表格逐条对齐
+  │   ├── compiler.ts    # acorn → 自定义指令（第 4 章）
+  │   ├── encoder.ts     # 变长字节码编码 / 解码（第 3 章 3.6）
+  │   ├── vm.ts          # 寄存器式解释器：栈帧、环境链、调用契约（第 5 章）
+  │   ├── obfuscate.ts   # 操作码重映射、操作数/常量加密、NOP 注入（第 6 章）
+  │   └── *.test.ts      # 单元测试：编译、编码可逆、VM 语义、不变量检查
+  ├── src/demos/         # 章节里嵌入的 12 个交互实验
+  └── src/styles/        # 站点设计系统
 code/
-  ├── chapter02/          # JavaScript代码分析
-  │   ├── src/            # 源代码
-  │   └── examples/       # 示例
-  ├── chapter03/          # 虚拟机指令设计
-  │   ├── src/            # 源代码
-  │   └── examples/       # 示例
-  ├── chapter04/          # 代码转换实现
-  │   ├── src/            # 源代码
-  │   └── examples/       # 示例
-  ├── chapter05/          # 虚拟机解释器实现
-  │   ├── src/            # 源代码
-  │   ├── examples/       # 示例
-  │   └── test_bytecode/  # 测试用字节码
-  ├── chapter06/          # 代码混淆与保护
-  │   ├── src/            # 源代码
-  │   └── examples/       # 示例
-  ├── chapter07/          # 性能优化
-  │   ├── src/            # 源代码
-  │   └── examples/       # 示例
-  └── chapter08/          # 实战案例
-      ├── src/            # 源代码
-      └── examples/       # 示例
+  ├── chapter04/         # 第 4 章：编译器代码与示例（Node.js 可直接运行）
+  ├── chapter05/         # 第 5 章：解释器代码、示例与测试字节码
+  └── chapter06/         # 第 6 章：混淆器代码与配置
+docs/                    # 书稿正文（站点构建时直接内联，改这里就等于改站点）
 ```
+
+> 第 1–7 章的正文里都嵌有可运行的交互实验（保护流水线、AST 改写沙盒、单步调试器、三维虚拟机、控制流图、完整性校验等），
+> 它们与 `site/src/vm/` 共用同一份实现，不另写一套"演示代码"。
 
 ## 如何使用本书
 
@@ -113,19 +108,32 @@ code/
 
 1. 克隆代码仓库：
 ```bash
-git clone https://github.com/your-username/jsvmp-book.git
+git clone https://github.com/JSREI/jsvmp-book.git
 cd jsvmp-book
 ```
 
-2. 安装依赖：
+2. 运行第 4 章的语言实现：
 ```bash
-cd code/chapter0X  # 进入相应章节目录
+cd code/chapter04
 npm install
+node src/index.js examples/factorial.js   # 编译并打印指令流
+npm test                                  # 编译器自测
 ```
 
-3. 运行示例：
+3. 运行第 5 章的解释器：
 ```bash
-npm run example
+cd code/chapter05
+npm install
+node examples/compile-and-run.js
+npm test
+```
+
+4. 在浏览器里交互式阅读（推荐）：
+```bash
+cd site
+npm install
+npm run dev     # 打开终端给出的地址，书稿与实验同时可用
+npm test        # 编译器 / 编码器 / 虚拟机 / 指令集 一致性测试
 ```
 
 ## 贡献与反馈
