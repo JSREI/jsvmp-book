@@ -151,7 +151,7 @@ class ASTCompiler {
       } else {
         const undefinedReg = generator.allocateRegister();
         generator.emit(0x01, undefinedReg, undefined); // LOAD_CONST undefined
-        generator.emit(0x34, 0); // RETURN 0：无返回值
+        generator.emit(0x34, 0, 0); // RETURN 0, 0：无返回值（寄存器位占位）
       }
     }
     else if (t.isVariableDeclaration(statement)) {

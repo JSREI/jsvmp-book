@@ -1100,6 +1100,27 @@ code/chapter05/
 └── test_bytecode/        # 测试用字节码
 ```
 
+第 5 章还有一份**文本汇编器**（`src/assembler.js`），用来手写一小段指令并直接执行，
+它把"指令长什么样"从反汇编视图变成可以自己编辑的东西：
+
+```asm
+LOAD_CONST r0, 5
+LOAD_CONST r1, 7
+ADD r2, r0, r1
+LOAD_CONST r3, "7 + 5 = "
+ADD r4, r3, r2
+LOAD_VAR r5, console
+LOAD_CONST r6, log
+GET_PROP r7, r5, r6
+CALL r8, r7, 1, r4
+END
+```
+
+约定：寄存器写 `rN`；字符串常量带引号（不带引号的裸词按字符串处理）；
+标签写 `:name` 或 `name:` 都行；`RETURN r2` 表示有返回值，单写 `RETURN` 表示返回 undefined。
+汇编器与解码器共用 `code/shared/bytecode-format.js`，所以"汇编 → 解码 → 执行"是同一条闭环，
+`node --test test/assembler.test.js` 会从汇编文本一路验到输出。
+
 跑一遍完整流程（编译 `examples/factorial.js` 的等价源码 → 写字节码 → 解码执行）：
 
 ```bash

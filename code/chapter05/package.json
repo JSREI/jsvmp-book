@@ -5,7 +5,7 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node src/test.js",
+    "test": "node src/test.js && node --test test/assembler.test.js",
     "setup": "node setup.js",
     "compile": "node examples/compile-and-run.js",
     "run:factorial": "node src/index.js run test_bytecode/factorial.jsvmp",

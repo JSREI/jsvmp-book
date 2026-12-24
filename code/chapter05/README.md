@@ -55,6 +55,21 @@ npm test
 node examples/compile-and-run.js
 ```
 
+### 手写指令（文本汇编器）
+
+`src/assembler.js` 把汇编文本翻译成同一种字节码，可以直接跑：
+
+```bash
+node -e "
+const A=require('./src/assembler'), VM=require('./src/vm');
+const buf = new A().assemble('LOAD_CONST r0, 42\nEND');
+const vm = new VM(); vm.loadBytecode(buf); vm.run();
+"
+```
+
+语法要点：`rN` 是寄存器；字符串最好带引号（不带的裸词按字符串处理）；
+标签 `:name` / `name:` 皆可；`RETURN r2` 有返回值，单写 `RETURN` 返回 undefined。
+
 ## 目录结构
 
 ```

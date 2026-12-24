@@ -96,7 +96,7 @@ const SIGNATURES = {
   0x31: [O.reg, O.addr], // JUMP_IF_TRUE
   0x32: [O.reg, O.addr], // JUMP_IF_FALSE
   0x33: [O.reg, O.reg, O.imm, 'argRegs'], // CALL：dst, fn, argc, 随后跟 argc 个 reg
-  0x34: [O.imm, 'retReg'], // RETURN：1 = 后面跟返回值寄存器；0 = 到此为止
+  0x34: [O.imm, 'retReg'], // RETURN：[flag, reg]；flag=1 时 reg 才是被读取的返回值寄存器
   0x35: [O.name], // TRY_START
   0x36: [], // TRY_END
   0x37: [O.reg], // CATCH
@@ -296,9 +296,9 @@ function encodeInstruction(writer, opcode, operands = []) {
       continue;
     }
     if (kind === 'retReg') {
-      // RETURN：只有标志位为 1 时才写出返回值寄存器
-      if ((operands[0] | 0) === 1) writer.u8(operands[k] & 0xff);
-      k++;
+      // RETURN 的寄存器位恒定写出 1 字节（flag=0 时写 0 占位），
+      // 让"一条指令多长"不依赖它的语义，解码与回填都不会错位
+      writer.u8(operands[k++] & 0xff);
       continue;
     }
     const v = operands[k++];
@@ -340,7 +340,7 @@ function decodeInstruction(reader) {
       continue;
     }
     if (kind === 'retReg') {
-      if ((operands[0] | 0) === 1) operands.push(reader.u8());
+      operands.push(reader.u8());
       continue;
     }
     switch (kind) {

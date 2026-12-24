@@ -26,8 +26,8 @@ const SAMPLE = [
   { opcode: 0x30, operands: [12] },                  // JUMP
   { opcode: 0x31, operands: [6, 12] },               // JUMP_IF_TRUE
   { opcode: 0x33, operands: [7, 8, 2, 9, 10] },      // CALL dst, fn, argc=2, args
-  { opcode: 0x34, operands: [1, 7] },                // RETURN 1, reg
-  { opcode: 0x34, operands: [0] },                   // RETURN 0
+  { opcode: 0x34, operands: [1, 7] },                // RETURN 1, reg（有返回值）
+  { opcode: 0x34, operands: [0, 0] },                // RETURN 0, 0（无返回值，寄存器位占位）
   { opcode: 0x50, operands: [11, 'fn', 2, 1, 'a,b'] }, // DEF_FUNC 带参数名
   { opcode: 0x54, operands: [11] },                  // BIND_THIS
   { opcode: 0xff, operands: [] },                    // END
